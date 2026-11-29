@@ -129,3 +129,13 @@ def test_a_lesson_may_not_be_turned_into_an_app_feature():
     assert claims_a_feature("StackUp walks me through a four-week diary.", "StackUp")
     assert claims_a_feature("Then it tracks every penny.", "StackUp")
     assert not claims_a_feature("So I opened StackUp to learn it.", "StackUp")
+
+
+def test_an_occasion_is_described_as_happening_now():
+    from gme.atoms import Atom
+    from gme.scriptwriter import user_prompt
+    import json
+    fmt = {"name": "Explainer", "beats": [{"slot": "hook", "seconds": 3}]}
+    atom = Atom(id="a", app_id="stackup", kind="feature", title="t", body="b", reviewed=True)
+    today = json.loads(user_prompt(fmt, atom, "StackUp", "tag", 2.5, "Black Friday weekend", None))["today_is"]
+    assert today.startswith("Black Friday weekend is happening today") and "never say before" in today

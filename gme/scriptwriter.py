@@ -185,7 +185,8 @@ def user_prompt(fmt: dict, atom: Atom, app_name: str, tagline: str, wps: float, 
         "title": "the hook as a title, max 9 words",
     }
     if occasion:
-        payload["today_is"] = occasion + " (a light nod is fine, do not force it)"
+        payload["today_is"] = (occasion + " is happening today, not coming up: never say before, ahead of or until it. "
+                                 "A light nod is fine, do not force it")
     if trend:
         payload["trend_pattern"] = trend
     return json.dumps(payload, ensure_ascii=False)
