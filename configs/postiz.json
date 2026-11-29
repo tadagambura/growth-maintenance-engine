@@ -3,7 +3,7 @@
   "enabled": true,
   "base_url": "http://127.0.0.1:4007/api/public/v1",
   "send": "now",
-  "integrations": {"tiktok": "", "instagram": "", "youtube": "cmww96k160001k77m49hdhywz", "facebook": "", "threads": "cmx24ybmb0003nr7rpt0fk374", "bluesky": "cmwvdq2vc0001nw7zj14zk5v4", "x": "", "pinterest": ""},
+  "integrations": {"tiktok": "", "instagram": "", "youtube": "cmww96k160001k77m49hdhywz", "facebook": "cmx24vruk0001nr7rerlslb3w", "threads": "cmx24ybmb0003nr7rpt0fk374", "bluesky": "cmwvdq2vc0001nw7zj14zk5v4", "x": "", "pinterest": ""},
   "pinterest_board": "",
   "tiktok_method": "DIRECT_POST",
   "youtube_visibility": "public"
