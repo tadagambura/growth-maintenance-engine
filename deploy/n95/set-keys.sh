@@ -5,7 +5,14 @@
 #   bash set-keys.sh YOUTUBE_CLIENT_ID YOUTUBE_CLIENT_SECRET
 set -euo pipefail
 LOCAL="${KEYS_FILE:-$HOME/.config/app-portfolio/secrets.env}"
-HOST="${N95_HOST:-tada@archie-n95}"
+# The bare name can resolve to the home network address, where the firewall blocks SSH, so ask
+# Tailscale for the private address. HostKeyAlias keeps the saved host key valid.
+HOST="${N95_HOST:-}"
+if [ -z "$HOST" ]; then
+  ip=$(tailscale ip -4 archie-n95 2>/dev/null | head -n1 || true)
+  HOST="tada@${ip:-archie-n95}"
+fi
+SSH=(ssh -o ConnectTimeout=10 -o HostKeyAlias=archie-n95)
 KEYS=("$@")
 [ ${#KEYS[@]} -gt 0 ] || KEYS=(YOUTUBE_CLIENT_ID YOUTUBE_CLIENT_SECRET META_APP_ID META_APP_SECRET THREADS_APP_ID THREADS_APP_SECRET)
 [ -f "$LOCAL" ] || { echo "No secrets file at $LOCAL" >&2; exit 1; }
@@ -40,6 +47,6 @@ done
 printf '%s\n' "${changes[@]}" | merge "$LOCAL"
 echo "Saved ${#changes[@]} key(s) on this PC."
 [ "${SKIP_N95:-}" != 1 ] || exit 0
-printf '%s\n' "${changes[@]}" | ssh -o ConnectTimeout=10 "$HOST" "$(declare -f merge); set -euo pipefail; merge /srv/gme/secrets.env"
-ssh -o ConnectTimeout=10 "$HOST" 'bash /srv/gme/engine/deploy/n95/render-config.sh && gme-compose up -d postiz'
+printf '%s\n' "${changes[@]}" | "${SSH[@]}" "$HOST" "$(declare -f merge); set -euo pipefail; merge /srv/gme/secrets.env"
+"${SSH[@]}" "$HOST" 'bash /srv/gme/engine/deploy/n95/render-config.sh && gme-compose up -d postiz'
 echo "Done: the N95 has the keys and Postiz has restarted."

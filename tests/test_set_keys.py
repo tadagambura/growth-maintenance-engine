@@ -35,3 +35,21 @@ def test_something_that_is_not_a_key_changes_nothing(tmp_path):
     result, secrets = run(tmp_path, "good123\nbad'; rm -rf x\n", "YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET")
     assert result.returncode == 1
     assert "good123" not in secrets.read_text()
+
+
+def test_reaches_the_n95_on_its_tailscale_address(tmp_path):
+    calls = tmp_path / "ssh-calls"
+    fakes = {"tailscale": "echo 100.64.0.9", "ssh": f'echo "$@" >> "{calls}"; case "$*" in *merge*) cat >/dev/null;; esac'}
+    for name, body in fakes.items():
+        fake = tmp_path / name
+        fake.write_text(f"#!/usr/bin/env bash\n{body}\n")
+        fake.chmod(0o755)
+    secrets = tmp_path / "secrets.env"
+    secrets.write_text("DOMAIN=example.com\n")
+    env = {k: v for k, v in os.environ.items() if k not in ("N95_HOST", "SKIP_N95")}
+    env.update(KEYS_FILE=str(secrets), PATH=f"{tmp_path}:{env['PATH']}")
+    result = subprocess.run(["bash", str(SCRIPT), "META_APP_ID"], input="12345\n", env=env, capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stderr
+    logged = calls.read_text()
+    assert logged.count("HostKeyAlias=archie-n95 tada@100.64.0.9") == 2
+    assert "12345" not in logged
