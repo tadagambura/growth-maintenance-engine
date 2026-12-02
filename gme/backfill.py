@@ -49,8 +49,8 @@ def plan(queue: Queue, platform: str, now: datetime, per_day: int = 1, since: da
         if r["media"] and not Path(r["media"]).is_file():
             skipped.append(f'#{r["id"]}: video file is gone ({r["media"]})')
         elif queue.db.execute("SELECT 1 FROM posts WHERE platform = ? AND media IS ? AND id > ? AND status IN "
-                              "('approved','pending_approval','published') AND created_at > ?",
-                              (platform, r["media"], r["id"], r["updated_at"])).fetchone():
+                              "('approved','pending_approval','published')",
+                              (platform, r["media"], r["id"])).fetchone():
             skipped.append(f'#{r["id"]}: already re-queued')
         else:
             todo.append(r)

@@ -22,7 +22,7 @@ BLOCKED = re.compile(
     r"suspend|disabled|checkpoint|challenge|automated|bot\b|spam|action.?blocked|temporar|restrict|"
     r"verify.{0,20}(identity|account|human)|confirm.{0,20}(you|identity)|not.{0,10}authori[sz]ed|"
     r"unauthori[sz]ed|forbidden|invalid.{0,10}token|token.{0,20}(expired|invalid|revoked)|"
-    r"session.{0,20}(expired|invalid)|login.?required|re-?connect|rate.?limit|too many|HTTP 40[13]|HTTP 429",
+    r"session.{0,20}(expired|invalid)|login.?required|re-?connect|refresh.{0,12}needed|re-?authenticate|connected user|rate.?limit|too many|HTTP 40[13]|HTTP 429",
     re.I)
 
 

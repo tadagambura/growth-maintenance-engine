@@ -13,6 +13,8 @@
            `release <platform>` lifts it
   backfill Re-queue posts that never reached a platform, gently (default 1 a day): `backfill --platform instagram
            [--since YYYY-MM-DD] [--ids 12,13] [--per-day N] [--apply]`. Shows the plan unless --apply is given.
+  reconcile Check what Postiz really delivered; posts it failed to deliver are marked failed, the platform is held
+           if it looks blocked, and they are re-queued one a day. `publish-due` does this first, every run.
   campaign Queue ready-made posts from configs/campaigns/<name>.json (videos in data/campaigns/<name>/).
            Refuses while real posting is off, because the dry run would use the posts up.
 
@@ -92,7 +94,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("status"); sub.add_parser("pause"); sub.add_parser("resume")
     c = sub.add_parser("costume"); c.add_argument("--date", help="YYYY-MM-DD")
     rd = sub.add_parser("run-day"); rd.add_argument("--date")
-    sub.add_parser("publish-due")
+    sub.add_parser("publish-due"); sub.add_parser("reconcile")
     hd = sub.add_parser("hold"); hd.add_argument("platform"); hd.add_argument("--hours", type=float, default=24)
     rl = sub.add_parser("release"); rl.add_argument("platform")
     bf = sub.add_parser("backfill"); bf.add_argument("--platform", required=True); bf.add_argument("--since")
@@ -120,6 +122,14 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{a.platform} on hold for {a.hours:g}h: its posts stay queued")
         else:
             print(f"{a.platform} released" if holds.release(a.platform) else f"{a.platform} was not on hold")
+    elif a.cmd == "reconcile":
+        from datetime import datetime, timezone
+        from .daily import build_env
+        from .guard import Holds
+        from .reconcile import postiz_fetch, reconcile
+        env = build_env(ROOT, h)
+        print(json.dumps(reconcile(env.queue, postiz_fetch(), Holds(h / "holds.json"), datetime.now(timezone.utc),
+                                   alert=lambda t: env.bot and env.bot.send(t))))
     elif a.cmd == "backfill":
         from datetime import datetime, timezone
         from . import backfill
@@ -177,6 +187,16 @@ def main(argv: list[str] | None = None) -> int:
         from .publisher import publish_due
         env = build_env(ROOT, h)
         from .guard import Holds
+        from .reconcile import postiz_fetch, reconcile
+        now = datetime.now(timezone.utc)
+        if hasattr(env.publisher, "connected"):                     # real publishing only
+            try:
+                rec = reconcile(env.queue, postiz_fetch(), Holds(h / "holds.json"), now,
+                                alert=lambda t: env.bot and env.bot.send(t))
+                if rec["undelivered"]:
+                    print("reconcile:", json.dumps(rec))
+            except Exception as e:                                   # never stop publishing because the check failed
+                print(f"reconcile skipped: {type(e).__name__}: {e}", file=sys.stderr)
         print(json.dumps(publish_due(env.queue, env.publisher, env.apps, datetime.now(timezone.utc), paused=is_paused(h),
                                      holds=Holds(h / "holds.json"), alert=lambda t: env.bot and env.bot.send(t))))
     elif a.cmd == "plan":

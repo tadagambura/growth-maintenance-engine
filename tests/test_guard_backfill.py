@@ -21,7 +21,7 @@ class Boom:
 
 
 def test_blocked_errors_are_recognised_and_plain_ones_are_not():
-    for e in ("Your account has been temporarily suspended", "HTTP 403: forbidden", "token expired", "checkpoint_required",
+    for e in ("Your account has been temporarily suspended", "HTTP 403: forbidden", "token expired", "Refresh channel needed", "please re-authenticate", "checkpoint_required",
               "We think you are a bot", "rate limit reached"):
         assert looks_blocked(e), e
     assert not looks_blocked("HTTP 500: upstream timeout") and not looks_blocked("video too long")
@@ -85,3 +85,35 @@ def test_backfill_skips_posts_whose_video_is_gone():
     p = q.add(CFG, "instagram", TEXT, NOW, NOW, media="/nope/gone.mp4"); q.mark_failed(p.id, "x", NOW)
     pairs, skipped = backfill.plan(q, "instagram", NOW)
     assert pairs == [] and "gone" in skipped[0]
+
+
+def _fetch(states):
+    return lambda ids: {i: states[i] for i in ids if i in states}
+
+
+def test_reconcile_turns_postiz_errors_into_failures_holds_and_requeues(tmp_path):
+    from gme.reconcile import reconcile
+    vid = tmp_path / "v.mp4"; vid.write_bytes(b"x")
+    q, holds, alerts = Queue(), Holds(tmp_path / "h.json"), []
+    bad = q.add(CFG, "instagram", TEXT, NOW - timedelta(days=1), NOW - timedelta(days=2), media=str(vid)); q.mark_published(bad.id, "pz-bad", NOW)
+    ok = q.add(CFG, "facebook", TEXT, NOW - timedelta(days=1), NOW - timedelta(days=2), media=str(vid)); q.mark_published(ok.id, "pz-ok", NOW)
+    res = reconcile(q, _fetch({"pz-bad": ("ERROR", "Refresh channel needed"), "pz-ok": ("PUBLISHED", "")}), holds, NOW, alerts.append)
+    assert res["undelivered"] == [bad.id] and len(res["requeued"]) == 1
+    assert q.get(bad.id).status == "failed" and "Refresh channel" in q.get(bad.id).error
+    assert q.get(ok.id).status == "published"
+    assert holds.is_held("instagram", NOW) and not holds.is_held("facebook", NOW) and len(alerts) == 1
+    new = q.get(res["requeued"][0])
+    assert new.status == "approved" and new.platform == "instagram" and new.scheduled_for > NOW
+    again = reconcile(q, _fetch({"pz-bad": ("ERROR", "Refresh channel needed")}), holds, NOW, alerts.append)
+    assert again["undelivered"] == [] and len(alerts) == 1                      # nothing twice, no alert spam
+
+
+def test_reconcile_gives_up_after_two_tries_and_ignores_non_errors(tmp_path):
+    from gme.reconcile import reconcile
+    vid = tmp_path / "v.mp4"; vid.write_bytes(b"x")
+    q, holds = Queue(), Holds(tmp_path / "h.json")
+    a = q.add(CFG, "instagram", TEXT, NOW - timedelta(days=2), NOW - timedelta(days=3), media=str(vid)); q.mark_published(a.id, "p1", NOW)
+    b = q.add(CFG, "instagram", TEXT, NOW - timedelta(days=1), NOW - timedelta(days=3), media=str(vid)); q.mark_published(b.id, "p2", NOW)
+    res = reconcile(q, _fetch({"p1": ("ERROR", "video rejected"), "p2": ("ERROR", "video rejected")}), holds, NOW)
+    assert res["undelivered"] == [a.id, b.id] and res["requeued"] == [] and res["gave_up"]
+    assert reconcile(q, _fetch({}), holds, NOW) == {"undelivered": [], "requeued": [], "gave_up": []}
