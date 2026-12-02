@@ -9,6 +9,10 @@
   postiz   `postiz channels` lists the channels connected in Postiz (their ids go in configs/postiz.json)
   voice    Kaos's voice: `voice previews` (makes 3 samples, spends a little credit), `voice save <id>`
            (keeps the one you picked), `voice say "text"` (speaks a line and writes captions)
+  hold     `hold <platform> [--hours N]` stops one platform (the engine does this itself when a platform blocks it);
+           `release <platform>` lifts it
+  backfill Re-queue posts that never reached a platform, gently (default 1 a day): `backfill --platform instagram
+           [--since YYYY-MM-DD] [--ids 12,13] [--per-day N] [--apply]`. Shows the plan unless --apply is given.
   campaign Queue ready-made posts from configs/campaigns/<name>.json (videos in data/campaigns/<name>/).
            Refuses while real posting is off, because the dry run would use the posts up.
 
@@ -49,7 +53,9 @@ def status(h: Path, today: date) -> dict:
     if db.exists():
         for status_, n in Queue(str(db)).db.execute("SELECT status, COUNT(*) FROM posts GROUP BY status"):
             counts[status_] = n
-    return {"date": today.isoformat(), "paused": is_paused(h), "costume": cal.costume_for(today),
+    from datetime import datetime, timezone
+    from .guard import Holds
+    return {"date": today.isoformat(), "paused": is_paused(h), "holds": Holds(h / "holds.json").active(datetime.now(timezone.utc)), "costume": cal.costume_for(today),
             "upcoming": [o.id for o in cal.upcoming(today)],
             "apps": {k: {"status": v.status, "publishing": v.publishing_mode} for k, v in apps.items()},
             "queue": counts}
@@ -87,6 +93,10 @@ def main(argv: list[str] | None = None) -> int:
     c = sub.add_parser("costume"); c.add_argument("--date", help="YYYY-MM-DD")
     rd = sub.add_parser("run-day"); rd.add_argument("--date")
     sub.add_parser("publish-due")
+    hd = sub.add_parser("hold"); hd.add_argument("platform"); hd.add_argument("--hours", type=float, default=24)
+    rl = sub.add_parser("release"); rl.add_argument("platform")
+    bf = sub.add_parser("backfill"); bf.add_argument("--platform", required=True); bf.add_argument("--since")
+    bf.add_argument("--ids"); bf.add_argument("--per-day", type=int, default=1); bf.add_argument("--apply", action="store_true")
     pz = sub.add_parser("postiz"); pz.add_argument("what", choices=["channels"])
     pl = sub.add_parser("plan"); pl.add_argument("--days", type=int); pl.add_argument("--from", dest="start")
     cp = sub.add_parser("campaign"); cp.add_argument("name")
@@ -101,6 +111,30 @@ def main(argv: list[str] | None = None) -> int:
     elif a.cmd == "resume":
         (h / "PAUSED").unlink(missing_ok=True)
         print("resumed")
+    elif a.cmd in ("hold", "release"):
+        from datetime import datetime, timezone
+        from .guard import Holds
+        holds = Holds(h / "holds.json")
+        if a.cmd == "hold":
+            holds.hold(a.platform, datetime.now(timezone.utc), a.hours, "held by the owner")
+            print(f"{a.platform} on hold for {a.hours:g}h: its posts stay queued")
+        else:
+            print(f"{a.platform} released" if holds.release(a.platform) else f"{a.platform} was not on hold")
+    elif a.cmd == "backfill":
+        from datetime import datetime, timezone
+        from . import backfill
+        now = datetime.now(timezone.utc)
+        q = Queue(str(h / "queue.db"))
+        pairs, skipped = backfill.plan(q, a.platform, now, a.per_day, date.fromisoformat(a.since) if a.since else None,
+                                       [int(x) for x in a.ids.split(",")] if a.ids else None)
+        for r, when in pairs:
+            print(f'#{r["id"]} ({r["status"]}, was {r["scheduled_for"][:10]}) -> {when:%a %d %b %H:%M} UTC')
+        for line in skipped:
+            print("skipped", line)
+        if a.apply:
+            print("queued as", backfill.apply(q, pairs, now))
+        else:
+            print(f"{len(pairs)} to re-queue. Nothing changed: add --apply to do it.")
     elif a.cmd == "run-day":
         from .daily import build_env, run_day
         out = run_day(build_env(ROOT, h), date.fromisoformat(a.date) if a.date else date.today())
@@ -142,7 +176,9 @@ def main(argv: list[str] | None = None) -> int:
         from .daily import build_env
         from .publisher import publish_due
         env = build_env(ROOT, h)
-        print(json.dumps(publish_due(env.queue, env.publisher, env.apps, datetime.now(timezone.utc), paused=is_paused(h))))
+        from .guard import Holds
+        print(json.dumps(publish_due(env.queue, env.publisher, env.apps, datetime.now(timezone.utc), paused=is_paused(h),
+                                     holds=Holds(h / "holds.json"), alert=lambda t: env.bot and env.bot.send(t))))
     elif a.cmd == "plan":
         from .planner import plan_from_files
         p = plan_from_files(ROOT, date.fromisoformat(a.start) if a.start else None, a.days)

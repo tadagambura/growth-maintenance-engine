@@ -20,6 +20,7 @@ from .config import AppConfig, load_all
 from .planner import Slot, load_json, make_plan
 from .posts import build_post
 from .postiz import PostizPublisher, http_transport as postiz_transport
+from .guard import Holds, minute_offset
 from .publisher import DryRunPublisher, publish_due
 from .r2 import from_secrets as media_from_secrets
 from .queue import Queue
@@ -103,10 +104,12 @@ def build_env(root: Path = ROOT, home: Path | None = None, secrets: dict | None 
                media_from_secrets(sec))
 
 
-def post_time(day: date) -> datetime:
-    """17:30 London on weekdays, 10:30 at weekends (defaults, tuned later from results)."""
+def post_time(day: date, platform: str | None = None) -> datetime:
+    """17:30 London on weekdays, 10:30 at weekends (defaults, tuned later from results). With a platform, a
+    stable 0-39 minute offset is added so platforms never all post in the same second (looks like a bot)."""
     t = time(10, 30) if day.weekday() >= 5 else time(17, 30)
-    return datetime.combine(day, t, tzinfo=LONDON).astimezone(timezone.utc)
+    base = datetime.combine(day, t, tzinfo=LONDON).astimezone(timezone.utc)
+    return base + timedelta(minutes=minute_offset(day.isoformat(), platform)) if platform else base
 
 
 def _history(home: Path) -> list[Slot]:
@@ -178,12 +181,13 @@ def run_day(env: Env, day: date, now: datetime | None = None, producer=video.pro
             continue
         text = build_post(platform, result.script, cfg, day.isoformat(), cta)
         try:
-            p = env.queue.add(cfg, platform, text, post_time(day), now, media=str(result.mp4))
+            p = env.queue.add(cfg, platform, text, post_time(day, platform), now, media=str(result.mp4))
             posts.append({"platform": platform, "post": p.id, "status": p.status, "problems": list(p.problems)})
         except Exception as e:
             posts.append({"platform": platform, "error": str(e)})
     apps = {a.app_id: a for a in env.apps.values()}
-    published = publish_due(env.queue, env.publisher, apps, now, paused=paused)
+    published = publish_due(env.queue, env.publisher, apps, now, paused=paused, holds=Holds(env.home / "holds.json"),
+                            alert=lambda t: _alert(env, t))
     if env.media:
         try:
             env.media.prune(now)                                    # old public copies; originals stay here
