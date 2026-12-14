@@ -525,14 +525,20 @@ def effect(name: str, dur: float, rng: np.random.Generator) -> np.ndarray:
 
 
 DEFAULT_DUR = 1.5
+# Continuous beds sit under the story: quieter, and ducked under the narration with the music (see story.mix).
+BEDS = {"rain": 0.32, "rain_inside": 0.35, "wind": 0.45, "sea": 0.5, "fridge_hum": 0.5, "studio_hum": 0.5,
+        "city_day": 0.5, "scooter": 0.6, "scooter_idle": 0.6, "tv_static": 0.5}
 
 
-def effects(cues: list[dict], total: float) -> np.ndarray:
-    """Mix every cue into one track. Unknown names are skipped (listed in `effects.missing`)."""
+def effects(cues: list[dict], total: float, beds: bool | None = None) -> np.ndarray:
+    """Mix cues into one track. beds=True: only continuous beds; False: only spot effects; None: all.
+    Unknown names are skipped (listed in `effects.missing`)."""
     out = np.zeros(int((total + 3) * SR))
     missing: set[str] = set()
     for i, c in enumerate(cues):
         name, t = c["name"], float(c["t"])
+        if beds is not None and (name in BEDS) != beds:
+            continue
         dur = float(c.get("dur", DEFAULT_DUR))
         rng = np.random.default_rng(_seed(("sfx", name, round(t, 3), i)))
         try:
@@ -540,7 +546,7 @@ def effects(cues: list[dict], total: float) -> np.ndarray:
         except KeyError:
             missing.add(name)
             continue
-        _place(out, _norm(x, 1.0) * 0.5 * float(c.get("gain", 1.0)), t)
+        _place(out, _norm(x, 1.0) * 0.5 * float(c.get("gain", 1.0)) * BEDS.get(name, 1.0), t)
     effects.missing = sorted(missing)
     out = out[: int((total + 1) * SR)]
     m = np.max(np.abs(out)) if len(out) else 0
