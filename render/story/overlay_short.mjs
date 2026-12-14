@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Burn the hook card, word captions and end strip into a vertical short.
+// Burn the hook card, word captions and end strip into a letterboxed short: the landscape episode sits in the
+// middle of a 1080x1920 frame (rows 656-1264); the hook and end card use the black band above, captions the band below.
 //   node render/story/overlay_short.mjs --in cut.mp4 --overlay sh1.overlay.json --out cut.ov.mp4
 // overlay.json: {hook, captions:[{text,start,end,emphasis}], dur, title}
 // Text is kept inside the area every vertical platform leaves clear (top 12% and bottom 22% hold their UI,
@@ -53,22 +54,22 @@ for (const st of states) {
       // brand tag, always on (top-left, under the platform header)
       g.font = `34px ${F}`; g.fillStyle = "rgba(20,20,20,0.75)"; g.beginPath(); g.roundRect(48, 240, g.measureText("KAOTIC CHAINZ").width + 40, 58, 29); g.fill();
       g.fillStyle = "#c6f432"; g.fillText("KAOTIC CHAINZ", 68, 282);
-      if (st.hook) {   // the hook: a tomato card, big type
-        const lines = wrap(hook, 76, SAFE_R - 140); const h = lines.length * 92 + 90, y = 360;
+      if (st.hook) {   // the hook: a tomato card in the top band
+        const lines = wrap(hook, 64, SAFE_R - 140); const h = lines.length * 78 + 66, y = 620 - (lines.length * 78 + 66);
         g.fillStyle = "#ff4d2e"; g.strokeStyle = "#141414"; g.lineWidth = 8; g.beginPath(); g.roundRect(60, y, SAFE_R - 60, h, 36); g.fill(); g.stroke();
-        g.fillStyle = "#fff3dc"; g.textAlign = "center"; lines.forEach((l, i) => g.fillText(l, (60 + SAFE_R) / 2, y + 100 + i * 92)); g.textAlign = "left";
+        g.fillStyle = "#fff3dc"; g.textAlign = "center"; lines.forEach((l, i) => g.fillText(l, (60 + SAFE_R) / 2, y + 84 + i * 78)); g.textAlign = "left";
       }
       if (st.cap) {    // captions: cream with ink outline, emphasis in lime
-        const size = 84, em = new Set(st.cap.emphasis.map(Number));
+        const size = 76, em = new Set(st.cap.emphasis.map(Number));
         g.font = `${size}px ${F}`; g.lineJoin = "round"; const lines = wrap(st.cap.text, size, SAFE_R - 120); let wi = 0;
         lines.forEach((l, li) => {
-          const y = H * 0.66 + li * (size + 14), lw = g.measureText(l).width; let x = MID - lw / 2;
+          const y = 1365 + li * (size + 12), lw = g.measureText(l).width; let x = MID - lw / 2;
           for (const w of l.split(" ")) { const idx = wi++, ww = g.measureText(w + " ").width;
             g.strokeStyle = "#141414"; g.lineWidth = 16; g.strokeText(w, x, y); g.fillStyle = em.has(idx) ? "#c6f432" : "#fff3dc"; g.fillText(w, x, y); x += ww; }
         });
       }
       if (st.end) {    // end strip: where the full story lives
-        const y = H * 0.5 - 140; g.fillStyle = "rgba(20,20,20,0.88)"; g.beginPath(); g.roundRect(60, y, SAFE_R - 60, 210, 30); g.fill();
+        const y = 410; g.fillStyle = "rgba(20,20,20,0.88)"; g.beginPath(); g.roundRect(60, y, SAFE_R - 60, 210, 30); g.fill();
         g.textAlign = "center"; g.fillStyle = "#c6f432"; g.font = `40px ${F}`; g.fillText("FULL STORY ON THE CHANNEL", (60 + SAFE_R) / 2, y + 74);
         g.fillStyle = "#fff3dc"; g.font = `58px ${F}`; g.fillText(title, (60 + SAFE_R) / 2, y + 154); g.textAlign = "left";
       }

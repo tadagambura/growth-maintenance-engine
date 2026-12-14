@@ -118,3 +118,11 @@ def test_score_follows_the_plan_length():
     assert len(s) == int(7.0 * soundlab.SR)
     assert np.abs(s[: int(5.5 * soundlab.SR)]).max() > 0.05
     assert np.abs(s[int(6.0 * soundlab.SR):]).max() == 0
+
+
+def test_ambience_beds_are_split_from_spot_effects():
+    cues = [{"name": "rain", "t": 0, "dur": 3}, {"name": "thunder", "t": 0.5}]
+    beds = soundlab.effects(cues, 4.0, beds=True)
+    spots = soundlab.effects(cues, 4.0, beds=False)
+    assert np.abs(beds).max() > 0 and np.abs(spots).max() > 0
+    assert np.abs(beds).max() < np.abs(spots).max()      # rain sits under the story

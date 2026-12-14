@@ -275,15 +275,16 @@ def mix(plan: dict, cues: dict, wd: Path, start: float = 0.0, end: float | None 
     end = plan["total"] if end is None else end
     voice = narration_track(plan)
     score = soundlab.score(plan)
-    sfx = soundlab.effects(cues.get("sfx", []), plan["total"])
+    sfx = soundlab.effects(cues.get("sfx", []), plan["total"], beds=False)
+    beds = soundlab.effects(cues.get("sfx", []), plan["total"], beds=True)
     n = int((plan["total"] + 1) * SR)
-    voice, score, sfx = (np.pad(x, (0, max(0, n - len(x))))[:n] for x in (voice, score, sfx))
+    voice, score, sfx, beds = (np.pad(x, (0, max(0, n - len(x))))[:n] for x in (voice, score, sfx, beds))
     env = np.abs(voice)
     k = int(0.25 * SR)
     env = np.convolve(env, np.ones(k) / k, mode="same")
     duck = 1.0 - 0.55 * np.clip(env / (np.percentile(env[env > 1e-4], 60) + 1e-9), 0, 1) if env.max() > 0 else 1.0
     music_gain = 0.55
-    full = voice * 1.0 + score * music_gain * duck + sfx * 0.8
+    full = voice * 1.0 + score * music_gain * duck + beds * 0.6 * duck + sfx * 0.8
     seg = full[int(start * SR): int(end * SR)]
     raw = wd / f"mix_raw_{int(start*1000)}.wav"
     write_wav(raw, seg)
@@ -373,40 +374,43 @@ def short_window(plan: dict, short: dict) -> tuple[float, float]:
 
 
 def render_shorts(ep_dir: str | Path, jobs: int = 8, only: str | None = None) -> list[Path]:
+    """Cut each short from the finished landscape episode (picture and mix), letterboxed into 1080x1920 with the
+    hook above and captions below. No separate vertical render: one master, every platform."""
     ep = load_episode(ep_dir)
     wd = work_dir(ep)
     state = State(wd / "state.json")
-    plan_p = wd / "plan.json"
-    plan = json.loads(plan_p.read_text())
+    plan = json.loads((wd / "plan.json").read_text())
+    master = wd / f"{ep['id']}-{ep['slug']}.mp4"
+    if not master.exists():
+        raise StoryError("render the episode first: `gme story render`")
+    from .captions import to_json
     outs = []
-    vert = wd / "vertical.mp4"
-    if not vert.exists() or not (wd / "vertical.cues.json").exists():
-        run_renderer(plan_p, vert, jobs, vertical=True)
-    cues = json.loads((wd / "vertical.cues.json").read_text())
     for sh in ep.get("shorts", []):
         if only and sh["id"] != only:
             continue
         t0, t1 = short_window(plan, sh)
-        audio = mix(plan, cues, wd, t0, t1)
-        # captions + hook burned into the vertical cut
         caps = [c for c in captions(plan, offset=t0, max_words=3, max_chars=20) if 0 <= c.start < t1 - t0]
         overlay = wd / f"{sh['id']}.overlay.json"
-        from .captions import to_json
         overlay.write_text(json.dumps({"hook": sh["hook"], "captions": to_json(caps), "dur": t1 - t0, "start": t0,
                                        "title": ep["title"]}))
         out = wd / f"{ep['id']}-{sh['id']}-{re.sub(r'[^a-z0-9]+', '-', sh['name'].lower()).strip('-')}.mp4"
         cut = wd / f"{sh['id']}.cut.mp4"
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{t0:.3f}", "-i", str(vert), "-t", f"{t1 - t0:.3f}",
-                        "-an", "-c:v", "libx264", "-crf", "18", "-preset", "veryfast", "-pix_fmt", "yuv420p", str(cut)], check=True)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{t0:.3f}", "-i", str(master), "-t", f"{t1 - t0:.3f}",
+                        "-vf", "scale=1080:-2,pad=1080:1920:0:(1920-ih)/2:black,setsar=1",
+                        "-c:v", "libx264", "-crf", "18", "-preset", "veryfast", "-pix_fmt", "yuv420p",
+                        "-af", "afade=t=in:d=0.15,afade=t=out:st=" + f"{max(0, t1 - t0 - 0.4):.3f}" + ":d=0.4",
+                        "-c:a", "aac", "-b:a", "192k", str(cut)], check=True)
+        ov = cut.with_suffix(".ov.mp4")
         subprocess.run(["node", str(ROOT / "render" / "story" / "overlay_short.mjs"), "--in", str(cut), "--overlay",
-                        str(overlay), "--out", str(cut.with_suffix(".ov.mp4"))], check=True)
-        mux(cut.with_suffix(".ov.mp4"), audio, out)
+                        str(overlay), "--out", str(ov)], check=True)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(ov), "-i", str(cut), "-map", "0:v", "-map", "1:a",
+                        "-c", "copy", "-shortest", "-movflags", "+faststart", str(out)], check=True)
         problems = qa_video(out, (1080, 1920), 15, 180)
         if problems:
             state.failed(f"short:{sh['id']}", "; ".join(problems))
             raise StoryError(f"short {sh['id']} QA failed: " + "; ".join(problems))
         state.done(f"short:{sh['id']}", file=str(out), seconds=round(t1 - t0, 1))
-        for p in (cut, cut.with_suffix(".ov.mp4")):
+        for p in (cut, ov):
             p.unlink(missing_ok=True)
         outs.append(out)
     return outs
