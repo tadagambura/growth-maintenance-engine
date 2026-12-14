@@ -1,0 +1,21 @@
+{
+  "_note": "KC story universe: permanent identities only. A story may change a character's job, situation, abilities and relationships, never the items below. Drawn by render/story/cast.js on the FluidStick rig.",
+  "style": {
+    "rig": "FluidStick (render/vendor/fluidstick.js): connected vector stick body, rounded strokes, cream round head with an ink outline, dot eyes",
+    "ink": "#141414", "head": "#fff3dc",
+    "brand": {"tomato": "#ff4d2e", "lime": "#c6f432", "paper": "#f6f1e7", "font": "Bagel Fat One"},
+    "rules": [
+      "Characters are always drawn by the rig, never generated images.",
+      "Body colour and head accessory identify a character; story costumes are added on top, never replace them.",
+      "On dark scenes characters get a rim light, so the ink silhouette stays readable."
+    ]
+  },
+  "characters": {
+    "kaos": {"body": "#141414", "scale": 1.0, "head": "plain, no hair", "permanent": "The everyman lead. Bare head, ink body: the original KC stickman. Quick, curious, funny under pressure, decent.", "story_costumes": "helmet, cap, bags, props per story"},
+    "mira": {"body": "#2b4a6f", "scale": 0.96, "head": "high bun, round glasses", "permanent": "Sharp, precise, the one who has read the small print. First appeared in ep001."},
+    "draycott": {"body": "#4a5230", "scale": 1.12, "head": "peaked cap, grey moustache", "permanent": "Authority figure: calm, certain, dangerous. First appeared in ep001."},
+    "bram": {"body": "#6b4f3a", "scale": 0.98, "head": "bald, white beard", "permanent": "Old night-shift worker; kind, dry humour. First appeared in ep001."},
+    "marlow": {"body": "#6a2e44", "scale": 1.0, "head": "silver bob", "permanent": "Leader type: tired, sharp, fair. First appeared in ep001."},
+    "extras": {"body": "#4a5230 soldiers (helmets), #3b3b46 officials, #55606e civilians", "permanent": "Unnamed cast; never given a lead's accessories."}
+  }
+}

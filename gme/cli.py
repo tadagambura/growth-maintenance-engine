@@ -105,7 +105,16 @@ def main(argv: list[str] | None = None) -> int:
     v = sub.add_parser("voice"); vs = v.add_subparsers(dest="vcmd", required=True)
     vs.add_parser("previews"); vsave = vs.add_parser("save"); vsave.add_argument("generated_voice_id")
     vsay = vs.add_parser("say"); vsay.add_argument("text"); vsay.add_argument("--out", default="kaos-line.mp3")
+    st = sub.add_parser("story", help="story episodes: plan, render, shorts, status, deliver (review only; never publishes)")
+    st.add_argument("action", choices=["plan", "render", "shorts", "status", "deliver"])
+    st.add_argument("episode", help="episode folder, e.g. story/episodes/ep001-night-shift-president")
+    st.add_argument("--dry", action="store_true", help="plan with estimated timings, no ElevenLabs spend")
+    st.add_argument("--jobs", type=int, default=8)
+    st.add_argument("--only", help="one short id")
+    st.add_argument("--to", help="review folder for deliver")
     a = ap.parse_args(argv)
+    if a.cmd == "story":
+        return _story(a)
     h = home()
     if a.cmd == "pause":
         (h / "PAUSED").write_text(date.today().isoformat())
@@ -213,6 +222,28 @@ def main(argv: list[str] | None = None) -> int:
                           "active": [o.id for o in cal.active(day)], "upcoming": [o.id for o in cal.upcoming(day)]}))
     else:
         print(json.dumps(status(h, date.today()), indent=2))
+    return 0
+
+
+def _story(a) -> int:
+    from . import story
+    if a.action == "plan":
+        ep = story.load_episode(a.episode)
+        plan = story.write_plan(ep, story.work_dir(ep), dry=a.dry)
+        print(json.dumps({"total": plan["total"], "scenes": len(plan["scenes"]), "dry": plan["dry"]}))
+    elif a.action == "render":
+        print(story.render_episode(a.episode, jobs=a.jobs))
+    elif a.action == "shorts":
+        for p in story.render_shorts(a.episode, jobs=a.jobs, only=a.only):
+            print(p)
+    elif a.action == "deliver":
+        if not a.to:
+            print("--to is required for deliver", file=sys.stderr)
+            return 2
+        for p in story.deliver(a.episode, Path(a.to)):
+            print(p)
+    else:
+        print(json.dumps(story.status(a.episode), indent=2))
     return 0
 
 
