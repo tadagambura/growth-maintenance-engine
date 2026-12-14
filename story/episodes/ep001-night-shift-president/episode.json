@@ -1,0 +1,134 @@
+{
+  "id": "ep001",
+  "slug": "night-shift-president",
+  "title": "The Night Shift President",
+  "logline": "A delivery rider walks into the palace at midnight and walks out as acting president, with a general who wants a war and six hours to stop him.",
+  "genres": ["political thriller", "action", "comedy"],
+  "audience": "16-35, general; no gore, mild peril",
+  "fiction_notice": "A Kaotic Chainz story. Every country, person and event in it is fictional.",
+  "lead": "kaos",
+  "cast": ["kaos", "mira", "draycott", "bram", "marlow"],
+  "voice": {"stability": 0.42, "similarity_boost": 0.8},
+  "scenes": [
+    {"id": "s01", "name": "Hook", "music": "tension", "lead": 0.8, "tail": 1.0, "lines": [
+      {"text": "At eleven fifty-eight p.m., you are delivering a pizza.", "gap": 0.7},
+      {"text": "At one minute past midnight, you are the most powerful person in the country.", "gap": 0.6},
+      {"text": "And by three a.m., somebody is going to try very hard to take that away from you."}
+    ]},
+    {"id": "s02", "name": "Title", "music": "sting", "lead": 0.0, "tail": 0.0, "min": 6.0, "lines": []},
+    {"id": "s03", "name": "The delivery", "music": "night", "lead": 0.6, "tail": 0.8, "lines": [
+      {"text": "Let's back up. You're twenty-four. You ride a scooter for a living, and tonight the storm is so bad that you're the only rider in Port Aster still taking orders.", "gap": 0.4},
+      {"text": "One large pepperoni, extra pickles. To the Presidential Palace. Staff entrance.", "gap": 0.4},
+      {"text": "You've done this run a hundred times. But tonight, the gate is wide open. There's no guard in the booth.", "gap": 0.3},
+      {"text": "And inside, every phone in the building is ringing at once."}
+    ]},
+    {"id": "s04", "name": "Unity One", "music": "tension", "lead": 0.4, "tail": 0.8, "lines": [
+      {"text": "You follow the noise into a room you've never seen before. Screens cover every wall. Men in uniform are shouting at each other.", "gap": 0.3},
+      {"text": "On the biggest screen, a little white plane is blinking over the sea. Then it stops blinking.", "gap": 0.6},
+      {"text": "That plane is Unity One. On board: the President, the Vice President, and the entire cabinet, flying home from a summit. Twenty minutes ago, it vanished from radar in the middle of the storm. Nobody can reach it.", "gap": 0.5},
+      {"text": "And nobody in this room has noticed the guy holding a pizza."}
+    ]},
+    {"id": "s05", "name": "Article Eighty-Eight", "music": "mystery", "lead": 0.3, "tail": 0.9, "lines": [
+      {"text": "Nobody, except her. Mira Sol. Junior legal aide. Holding a book so old the cover is held on with tape.", "gap": 0.3},
+      {"text": "\"Article eighty-eight,\" she says, to the whole room. \"If no officer of state can be reached, power passes to the first citizen who crosses the palace threshold after midnight.\"", "gap": 0.4},
+      {"text": "It was written in eighteen ninety-one, after a fire, mostly as a joke. Nobody ever took it out.", "gap": 0.5},
+      {"text": "Every head turns to the clock. Twelve oh one.", "gap": 0.4},
+      {"text": "Then every head turns to the logbook by the door. And then, to you.", "gap": 0.7},
+      {"text": "Congratulations. You are the acting President of the Republic of Merovia.", "gap": 0.6},
+      {"text": "Your pizza is getting cold."}
+    ]},
+    {"id": "s06", "name": "Order Seven", "music": "dread", "lead": 0.5, "tail": 0.8, "lines": [
+      {"text": "For about ten seconds, the room is silent. Then a man steps forward, and the room gets out of his way.", "gap": 0.3},
+      {"text": "General Draycott. Thirty years in uniform, and a face that has never once been surprised.", "gap": 0.4},
+      {"text": "He doesn't shake your hand. He puts a folder in it.", "gap": 0.4},
+      {"text": "\"Order Seven,\" he says. \"Our radar shows Unity One went down near the Kesh border. Kesh shot down our President. This order puts the country under military control, and authorises a response.\"", "gap": 0.5},
+      {"text": "He holds out a pen. \"It needs a President's signature. Tonight, that's you.\""}
+    ]},
+    {"id": "s07", "name": "The refusal", "music": "dread", "lead": 0.4, "tail": 0.9, "lines": [
+      {"text": "Here's the thing about delivering food. You learn to read people fast.", "gap": 0.2},
+      {"text": "Who's going to tip. Who's going to complain. Who's lying about the door code.", "gap": 0.5},
+      {"text": "And every instinct you have is telling you that the general is very, very sure about something nobody can possibly know yet.", "gap": 0.4},
+      {"text": "You look at the screen. The plane didn't explode. It just went quiet. In a lightning storm.", "gap": 0.6},
+      {"text": "You put the pen down. \"No,\" you say. \"Not until we know.\"", "gap": 0.6},
+      {"text": "The general smiles, which is worse than shouting. \"Then we'll wait,\" he says, \"for a President who understands.\""}
+    ]},
+    {"id": "s08", "name": "Locked in", "music": "pulse", "lead": 0.4, "tail": 0.8, "lines": [
+      {"text": "He walks out. The doors close behind him. Then you hear the lock.", "gap": 0.5},
+      {"text": "Mira tries the phones. Dead. The internet. Dead.", "gap": 0.4},
+      {"text": "Through the window, you watch three army trucks pull out of the palace and head north, towards the hill where the national broadcast tower stands.", "gap": 0.4},
+      {"text": "Mira goes pale. \"If he goes on air before you do, he tells the country the President is dead, and that he's in charge. And everyone will believe him. Because nobody knows who you are.\"", "gap": 0.5},
+      {"text": "The clock says one forty. You have until about three."}
+    ]},
+    {"id": "s09", "name": "The kitchen door", "music": "pulse", "lead": 0.3, "tail": 0.6, "lines": [
+      {"text": "Here's what the general doesn't know. You've delivered to this palace every Friday for two years.", "gap": 0.3},
+      {"text": "And there is a kitchen door, behind the bins, with a lock that hasn't worked since March.", "gap": 0.5},
+      {"text": "Thirty seconds later, you're out in the rain. Mira's right behind you, holding her book over her head.", "gap": 0.3},
+      {"text": "Your scooter is exactly where you left it. Still running."}
+    ]},
+    {"id": "s10", "name": "The chase", "music": "action", "lead": 0.3, "tail": 1.6, "lines": [
+      {"text": "The main roads are flooded, and the army has the bridges. But you know Port Aster the way only a delivery rider knows a city.", "gap": 0.3},
+      {"text": "Left through the fish market. Under the old tram line. Down the stairs that every map says you can't ride down.", "gap": 0.3},
+      {"text": "You can ride down them. You just shouldn't.", "gap": 0.8},
+      {"text": "A truck spots you at the canal. Headlights. Engine. It's faster than you on the straight.", "gap": 0.2},
+      {"text": "So you don't give it a straight.", "gap": 0.4},
+      {"text": "Alley. Alley. A gap between two vans that's exactly one scooter wide.", "gap": 0.6},
+      {"text": "Behind you, something very large does not fit."}
+    ]},
+    {"id": "s11", "name": "The tower", "music": "night", "lead": 0.5, "tail": 0.6, "lines": [
+      {"text": "Two fifty-one. The broadcast tower. And at the door, in his dressing gown, is old Bram, the night technician.", "gap": 0.3},
+      {"text": "You know Bram. You've brought him a cheese toastie at four a.m., three times a week, for a year.", "gap": 0.4},
+      {"text": "He looks at you. He looks at Mira. He looks at the headlights coming up the hill.", "gap": 0.4},
+      {"text": "\"Studio's on the second floor,\" he says. \"You've got about four minutes.\""}
+    ]},
+    {"id": "s12", "name": "On air", "music": "hope", "lead": 0.6, "tail": 0.6, "lines": [
+      {"text": "A red light comes on. You are live, on every television and radio in the country.", "gap": 0.3},
+      {"text": "You don't have a speech. You have a cold pizza, and the truth.", "gap": 0.6},
+      {"text": "\"Hi,\" you say. \"You don't know me. I deliver your food.", "gap": 0.2},
+      {"text": "Tonight, because of a very old law, I'm your President. Until the real one comes home. And she is coming home. Nobody knows she's dead. Nobody.", "gap": 0.4},
+      {"text": "So here's my only order. Nobody fires anything tonight.", "gap": 0.3},
+      {"text": "Soldiers, if you've been given an order, check it. It isn't signed. It is never going to be signed.\"", "gap": 0.6},
+      {"text": "You take a breath. \"And if you're watching, and you're with me... turn your lights on.\""}
+    ]},
+    {"id": "s13", "name": "Lights on", "music": "swell", "lead": 1.2, "tail": 1.2, "lines": [
+      {"text": "Outside, the city is dark from the storm.", "gap": 0.9},
+      {"text": "And then one window lights up.", "gap": 0.6},
+      {"text": "Then a street. Then a whole hill. Port Aster, switching on, one home at a time, until the whole city is glowing in the rain.", "gap": 0.9},
+      {"text": "At the bottom of the tower, the soldiers have stopped. They're watching it on their phones.", "gap": 0.3},
+      {"text": "One of them, barely older than you, lowers his rifle. Then the next one does.", "gap": 0.5},
+      {"text": "General Draycott stands in the rain, giving orders to nobody."}
+    ]},
+    {"id": "s14", "name": "The fisherman", "music": "warm", "lead": 0.5, "tail": 0.9, "lines": [
+      {"text": "At four seventeen, the studio phone rings. It's a fisherman called Tomas, on a trawler off the northern islands. He heard you on the radio.", "gap": 0.3},
+      {"text": "And he's looking at a plane.", "gap": 0.6},
+      {"text": "Unity One hit the storm, lost every radio it had, and put down on a grass airstrip on an island with forty sheep and no signal.", "gap": 0.4},
+      {"text": "Everyone on board is alive. The President is currently, according to Tomas, eating a sandwich."}
+    ]},
+    {"id": "s15", "name": "Dawn", "music": "dawn", "lead": 0.8, "tail": 0.9, "lines": [
+      {"text": "At sunrise, Unity One lands in Port Aster.", "gap": 0.5},
+      {"text": "President Ines Marlow walks into the palace, soaked and furious, and finds you asleep in her chair.", "gap": 0.4},
+      {"text": "Article eighty-eight ends the moment she crosses the threshold. Your presidency lasted five hours and fifty-nine minutes. You never signed a single thing.", "gap": 0.5},
+      {"text": "She asks what she can do for you. You think about it.", "gap": 0.6},
+      {"text": "Then you hand her the box. \"Large pepperoni, extra pickles,\" you say. \"That's eighteen fifty.\""}
+    ]},
+    {"id": "s16", "name": "The tip", "music": "outro", "lead": 0.8, "tail": 1.4, "lines": [
+      {"text": "A week later, you're back on the scooter. The rain has stopped. And your phone buzzes with a new order.", "gap": 0.4},
+      {"text": "Presidential Palace. Staff entrance. One large pepperoni, extra pickles.", "gap": 0.3},
+      {"text": "And under tip, someone has typed: Article eighty-nine. Ask Mira.", "gap": 0.9},
+      {"text": "You were President for one night. You never signed anything.", "gap": 0.4},
+      {"text": "And that, it turns out, was the whole job."}
+    ]},
+    {"id": "s17", "name": "End card", "music": "outro_tail", "lead": 0.0, "tail": 0.0, "min": 7.0, "lines": []}
+  ],
+  "shorts": [
+    {"id": "sh1", "name": "The Doorstep Clause", "from": ["s04", "nobody in this room"], "to": ["s05", "getting cold"],
+     "hook": "You walked in with a pizza. You walked out running the country.", "tail": 1.2},
+    {"id": "sh2", "name": "Order Seven", "from": ["s06", "Then a man steps"], "to": ["s07", "understands"],
+     "hook": "A general hands you a war. You have one pen.", "tail": 1.2},
+    {"id": "sh3", "name": "The chase", "from": ["s10", "The main roads"], "to": ["s10", "does not fit"],
+     "hook": "Only a delivery rider knows this shortcut.", "tail": 1.4},
+    {"id": "sh4", "name": "Turn your lights on", "from": ["s12", "You don't have a speech"], "to": ["s13", "giving orders to nobody"],
+     "hook": "You have four minutes on live TV to stop a coup.", "tail": 1.2},
+    {"id": "sh5", "name": "The tip", "from": ["s15", "She asks what"], "to": ["s16", "the whole job"],
+     "hook": "You were president for one night. Then you sent the bill.", "tail": 1.4}
+  ]
+}
