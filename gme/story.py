@@ -303,9 +303,14 @@ def mix(plan: dict, cues: dict, wd: Path, start: float = 0.0, end: float | None 
     return out
 
 
-def mux(video: Path, audio: Path, out: Path) -> None:
+WEB_X264 = ["-c:v", "libx264", "-crf", "21", "-preset", "medium", "-tune", "animation", "-maxrate", "8M",
+            "-bufsize", "16M", "-pix_fmt", "yuv420p"]          # ~1/3 the size of the master, visually the same
+
+
+def mux(video: Path, audio: Path, out: Path, encode: bool = False) -> None:
+    v = WEB_X264 if encode else ["-c:v", "copy"]
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(video), "-i", str(audio), "-map", "0:v", "-map", "1:a",
-                    "-c:v", "copy", "-c:a", "copy", "-shortest", "-movflags", "+faststart", str(out)], check=True)
+                    *v, "-c:a", "copy", "-shortest", "-movflags", "+faststart", str(out)], check=True)
 
 
 def qa_video(path: Path, size: tuple[int, int], min_s: float, max_s: float) -> list[str]:
@@ -355,7 +360,7 @@ def render_episode(ep_dir: str | Path, jobs: int = 8) -> Path:
         audio = mix(plan, cues, wd)
         state.done("sound", file=str(audio))
         final = wd / f"{ep['id']}-{ep['slug']}.mp4"
-        mux(silent, audio, final)
+        mux(silent, audio, final, encode=True)
         srt = final.with_suffix(".srt")
         from .captions import to_srt
         srt.write_text(to_srt(captions(plan)))
