@@ -36,7 +36,7 @@ def fit(caption: str, room: int) -> str:
     kept = ""
     for sentence in re.split(r"(?<=[.!?])\s+", caption):
         longer = f"{kept} {sentence}".strip()
-        if len(longer) > room:
+        if qa.posted_length(longer) > room:
             break
         kept = longer
     return kept or caption[: max(20, room - 1)].rsplit(" ", 1)[0].rstrip(",;:") + "…"
@@ -47,7 +47,7 @@ def build_post(platform: str, script: Script, cfg: AppConfig, day: str, cta_line
     tail = "\n".join(x for x in (cta_line, link, hashtags(cfg)) if x)
     limit = qa.LIMITS.get(platform, 2000)
     caption = script.caption.strip()
-    room = limit - len(tail) - 2
-    if len(caption) > room:                       # trim the caption, never the CTA, link or tags
+    room = limit - qa.posted_length(tail) - 2
+    if qa.posted_length(caption) > room:                       # trim the caption, never the CTA, link or tags
         caption = fit(caption, room)
     return f"{caption}\n\n{tail}"

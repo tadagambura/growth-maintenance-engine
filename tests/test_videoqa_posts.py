@@ -6,6 +6,7 @@ import pytest
 
 from gme.config import load
 from gme.planner import load_json
+from gme import qa
 from gme.posts import build_post, hashtags, tracked_link, fit
 from gme.scriptwriter import BeatText, Script, cta_text
 from gme.videoqa import check_file, check_script
@@ -45,6 +46,15 @@ def test_posts_have_one_cta_a_tracked_link_and_at_most_three_hashtags():
     assert len(build_post("x", long, CFG, "2026-12-01", "Join the waitlist.")) <= 280
     assert tracked_link(CFG, "reddit", "d1").startswith("https://kaoticchainz.com/stackup?utm_source=reddit")
     assert hashtags(CFG).startswith("#StackUp")
+
+
+def test_bluesky_posts_fit_the_limit_the_way_postiz_counts_it():
+    """Postiz counts each & in the tracked link as &amp;. Seven posts of 294 to 299 characters were refused for it."""
+    for n in range(1, 60):
+        text = build_post("bluesky", Script(**{**script().__dict__, "caption": "Calm. " * n}), CFG, "2026-12-15", "Join the waitlist. Link in bio. Stay chained.")
+        assert text.count("&") == 3 and len(text.replace("&", "&amp;")) <= 300
+        assert qa.check(text, "bluesky", CFG) == []
+    assert any("limit" in p for p in qa.check("&" * 70, "bluesky", CFG))
 
 
 @pytest.mark.skipif(not shutil.which("ffmpeg"), reason="needs ffmpeg")
