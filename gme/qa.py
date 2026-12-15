@@ -5,6 +5,7 @@ Rules only, no model: a post that fails is never queued for approval. A model-ba
 """
 from __future__ import annotations
 
+import html
 import re
 from urllib.parse import urlparse
 
@@ -20,6 +21,11 @@ HASHTAG = re.compile(r"(?<!\w)#\w+")
 EXPLICIT = re.compile(r"\b(sex|sexy|sexual|nude|nudes|naked|porn|xxx|onlyfans|erotic|kinky|orgasm|horny|nsfw)\b", re.I)
 
 
+def posted_length(text: str) -> int:
+    """Length as Postiz counts it: it turns the text into HTML first, so each & in a link counts as &amp;."""
+    return len(html.escape(text, quote=False))
+
+
 def check(text: str, platform: str, cfg: AppConfig, audience: str = "general") -> list[str]:
     """Return every problem found (empty list = passes). audience is "general" or "teen" (aimed at 14 to 18)."""
     problems: list[str] = []
@@ -28,8 +34,8 @@ def check(text: str, platform: str, cfg: AppConfig, audience: str = "general") -
         return ["post is empty"]
     if platform not in LIMITS:
         problems.append(f"unknown platform '{platform}'")
-    elif len(body) > LIMITS[platform]:
-        problems.append(f"{len(body)} characters is over the {platform} limit of {LIMITS[platform]}")
+    elif posted_length(body) > LIMITS[platform]:
+        problems.append(f"{posted_length(body)} characters is over the {platform} limit of {LIMITS[platform]}")
     if audience == "teen" and cfg.min_age >= 18:
         problems.append(f"{cfg.app_id} is 18+ and must never be promoted to teens")
     if EXPLICIT.search(body):
