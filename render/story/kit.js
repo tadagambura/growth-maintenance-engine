@@ -358,6 +358,7 @@
   K.pen = (c) => { c.strokeStyle = INK; c.lineWidth = 1.4; c.lineCap = "round"; c.beginPath(); c.moveTo(-4, 1); c.lineTo(4, -1); c.stroke(); c.strokeStyle = "#c9a45a"; c.lineWidth = 0.6; c.beginPath(); c.moveTo(2, -0.6); c.lineTo(4, -1); c.stroke(); };
   K.rifle = (c) => { c.strokeStyle = "#1a1c18"; c.lineWidth = 1.6; c.lineCap = "round"; c.beginPath(); c.moveTo(-6, 2); c.lineTo(14, -2); c.stroke(); c.lineWidth = 2.6; c.beginPath(); c.moveTo(-8, 2.6); c.lineTo(-2, 1.6); c.stroke(); };
   K.phoneHand = (c, p) => { rr(c, -2.2, -4, 4.4, 7.4, 0.8); fillStroke(c, "#111", 0.5); c.fillStyle = p.glow || "#bcd8ff"; c.fillRect(-1.6, -3.4, 3.2, 6); };
+  K.chair = (c, p) => { const s = p.s || 1; c.save(); c.scale(p.face || 1, 1); c.strokeStyle = "#2a1d14"; c.lineCap = "round"; c.lineWidth = 2.6 * s; c.beginPath(); c.moveTo(-9 * s, 0); c.lineTo(-8 * s, -17 * s); c.lineTo(-11 * s, -44 * s); c.moveTo(8 * s, 0); c.lineTo(7 * s, -17 * s); c.stroke(); c.lineWidth = 4 * s; c.strokeStyle = "#6b4a30"; c.beginPath(); c.moveTo(-9 * s, -17 * s); c.lineTo(9 * s, -17 * s); c.moveTo(-10.6 * s, -40 * s); c.lineTo(-9.4 * s, -30 * s); c.stroke(); c.restore(); };
   K.mug = (c) => { rr(c, -2.6, -3.6, 5.2, 6, 1); fillStroke(c, "#e9e1cc", 0.7); c.strokeStyle = INK; c.lineWidth = 0.7; c.beginPath(); c.arc(3.2, -0.6, 1.6, -PI / 2, PI / 2); c.stroke(); };
   K.sandwich = (c) => { c.beginPath(); c.moveTo(-4, 1); c.lineTo(4, 1); c.lineTo(0, -4); c.closePath(); fillStroke(c, "#e8c77a", 0.6); c.fillStyle = "#7cb342"; c.fillRect(-3, -0.4, 6, 0.8); };
   K.mic = (c) => { c.strokeStyle = "#222"; c.lineWidth = 1; c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -14); c.stroke(); rr(c, -1.6, -19, 3.2, 6, 1.5); fillStroke(c, "#2a2a2e", 0.6); };
@@ -404,7 +405,7 @@
     g.fillStyle = "#141414"; rr(g, w * 0.38, h * 0.045, w * 0.24, h * 0.02, h * 0.01); g.fill();
     let y = h * 0.14;
     for (const ln of lines) {
-      if (ln.kind === "head") { rr(g, w * 0.1, y - h * 0.045, w * 0.8, h * 0.075, h * 0.02); g.fillStyle = "#ff4d2e"; g.fill(); g.fillStyle = "#fff"; g.font = `${h * 0.04}px "Bagel Fat One"`; g.fillText(ln.text, w * 0.15, y + h * 0.008); y += h * 0.09; continue; }
+      if (ln.kind === "head") { rr(g, w * 0.1, y - h * 0.045, w * 0.8, h * 0.075, h * 0.02); g.fillStyle = "#ff4d2e"; g.fill(); g.fillStyle = "#fff"; g.font = `${h * 0.04}px "Bagel Fat One"`; { const tw = g.measureText(ln.text).width; if (tw > w * 0.7) g.font = `${(h * 0.04 * w * 0.7) / tw}px "Bagel Fat One"`; } g.fillText(ln.text, w * 0.15, y + h * 0.008); y += h * 0.09; continue; }
       g.fillStyle = ln.color || "#141414"; g.font = `${ln.bold ? "bold " : ""}${h * (ln.size || 0.032)}px ${ln.mono ? '"DejaVu Sans Mono", monospace' : '"Bagel Fat One"'}`;
       g.fillText(ln.text, w * 0.12, y); y += h * (ln.gap || 0.055);
     }

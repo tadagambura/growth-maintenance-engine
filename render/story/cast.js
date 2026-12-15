@@ -84,6 +84,16 @@
     });
   }
 
+  // sit on a chair (drawn there from the start of the scene) at x, from time t until m._seat.on is false
+  function sit(K, m, t, x) {
+    const seat = { on: false }, s = m.s;
+    K.w.prop(KIT.chair, { x, y: m.floor.v, z: -1, face: m.face, s });
+    K.tl.at(t, () => { seat.on = true; m.rx.t = x; });
+    m.to(K.tl, t, 0.5, { crouch: 14 * s });
+    K.every(() => { if (seat.on) { m.pin = [x + m.face * 11 * s - 2, x + m.face * 11 * s + 2, 0]; m.walking = false; } });
+    return seat;
+  }
+
   // put a prop in a man's hand from time t (the prop follows the hand)
   const hold = (K, m, prop, k, t, ox = 0, oy = 0, rot = null) => { K.tl.at(t, () => prop.attach(m, k, ox, oy, rot)); };
   // pass a held prop from one man's hand to another's
@@ -94,5 +104,10 @@
     K.tl.at(t + 0.6, () => { prop.attach(b, kB, 0, 0); a.relax(K.tl, t + 0.6, kA); });
   };
 
-  window.CAST = { make, ride, hold, pass, LOOK, ACC };
+  // a new character from data: {col, s, acc: ["glasses", "bun", ...], acc_col}; known characters keep their identity
+  const define = (name, { col = "#55606e", s = 1, acc = [], acc_col } = {}) => {
+    if (LOOK[name]) return;
+    LOOK[name] = { col, s: Math.min(1.2, Math.max(0.7, s)), hat(c, hd, ha, sc) { for (const a of acc) { if (a === "medals") ACC.medals(c, this, sc); else if (a === "tie") ACC.tie(c, this, sc, acc_col); else if (ACC[a]) ACC[a](c, hd, sc, this.face, acc_col); } } };
+  };
+  window.CAST = { define, make, ride, sit, hold, pass, LOOK, ACC };
 })();

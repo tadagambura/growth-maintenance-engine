@@ -75,8 +75,10 @@ async function openScene(sc) {
 const epDir = dirname(plan.scenesFile);
 const SCENES_JS = readdirSync(epDir).filter((f) => /^scenes.*\.js$/.test(f)).sort().map((f) => readFileSync(join(epDir, f), "utf8")).join("\n;\n");
 const codeHash = createHash("sha256");
-for (const f of ["vendor/fluidstick.js", "story/cine.js", "story/kit.js", "story/cast.js", "story/story.html"]) codeHash.update(readFileSync(join(RENDER, f)));
-codeHash.update(SCENES_JS);
+for (const f of ["vendor/fluidstick.js", "story/cine.js", "story/kit.js", "story/cast.js", "story/sets.js", "story/director.js", "story/story.html"]) codeHash.update(readFileSync(join(RENDER, f)));
+// a generated episode (staging.json) is keyed scene by scene, so restaging one scene re-renders only that scene
+const stagingFile = join(epDir, "staging.json"), staging = existsSync(stagingFile) ? JSON.parse(readFileSync(stagingFile, "utf8")) : null;
+if (staging) codeHash.update(JSON.stringify(staging.characters || {})); else codeHash.update(SCENES_JS);
 const CODE = codeHash.digest("hex").slice(0, 12);
 
 if (still) {
@@ -91,7 +93,7 @@ if (still) {
 const segDir = join(dirname(out), vertical ? "segments-v" : "segments"); mkdirSync(segDir, { recursive: true });
 const todo = plan.scenes.filter((s) => !only || only.split(",").includes(s.id));
 const cues = { sfx: [] };
-const segKey = (sc) => createHash("sha256").update(JSON.stringify([sc.id, sc.dur, sc.words, sc.lines.map((l) => [l.start, l.duration]), vertical, CODE])).digest("hex").slice(0, 12);
+const segKey = (sc) => createHash("sha256").update(JSON.stringify([sc.id, sc.dur, sc.words, sc.lines.map((l) => [l.start, l.duration]), vertical, CODE, staging ? staging.scenes[sc.id] : 0])).digest("hex").slice(0, 12);
 
 async function renderScene(sc) {
   const seg = join(segDir, `${sc.id}-${segKey(sc)}.mp4`), cueFile = seg.replace(/\.mp4$/, ".cues.json");

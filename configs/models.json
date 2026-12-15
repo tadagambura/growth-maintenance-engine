@@ -1,14 +1,30 @@
 {
   "_note": "Owner-controlled model settings and prices (USD per million tokens, from the Anthropic pricing page on 24 Nov 2026: Haiku 5.5 is $0.10 in / $0.50 out for prompts up to 100k tokens). Switching model is a one-line change here; the spend caps in policy.json decide how much can be used.",
-  "gbp_per_usd": 0.80,
+  "gbp_per_usd": 0.8,
   "api_version": "2026-10-21",
   "scripting": {
     "model": "claude-haiku-5-5",
-    "input_per_mtok_usd": 0.10,
-    "output_per_mtok_usd": 0.50,
+    "input_per_mtok_usd": 0.1,
+    "output_per_mtok_usd": 0.5,
     "effort": "medium",
     "thinking": "disabled",
     "max_tokens": 900,
     "max_attempts": 3
+  },
+  "story": {
+    "_note": "Long-form episodes, twice a week. Opus 5.5 is $4 in / $20 out per million tokens (3 Nov 2026 price list). monthly_gbp is the story writer's own ceiling, kept under the GBP 5 a month set in the Anthropic console.",
+    "model": "claude-opus-5-5",
+    "input_per_mtok_usd": 4.0,
+    "output_per_mtok_usd": 20.0,
+    "effort": "medium",
+    "max_tokens": 40000,
+    "monthly_gbp": 4.5,
+    "judge": {
+      "model": "claude-haiku-5-5",
+      "input_per_mtok_usd": 0.1,
+      "output_per_mtok_usd": 0.5,
+      "effort": "medium",
+      "max_tokens": 8000
+    }
   }
 }

@@ -23,46 +23,27 @@
 
 No upgrade is needed. The local guard now records credits actually charged, and story narration refuses to run if it would leave fewer than 4,000 credits.
 
-**Anthropic** (premise, script, shot list) runs inside the existing `ai` cap. **Music and sound effects** are procedural, so £0.
+**Anthropic:** Opus 5.5 writes the script and the staging; Haiku 5.5 is the independent judge. The first automatic episode cost £0.80; staging now runs at low effort and weak clips are re-chosen with a small call instead of a full rewrite, aiming for about £0.45. The writer has its own ceiling of £4.50 a month (`configs/models.json`, `story.monthly_gbp`), under the £5 a month set in the Anthropic console. When it is reached, no new episode is written until the next month and Telegram says so. **Music and sound effects** are procedural, so £0.
 
 ## Weekly loop
 
-| When (Europe/London) | What runs on the N95 | Output |
+| When (Europe/London) | Unit on the N95 | What it does |
 |---|---|---|
-| Mon and Thu, 01:00 | `gme story auto` produces the next episode | Episode, 5 shorts, QA |
-| Tue and Fri, 17:00 | The episode publishes to YouTube | Public long-form |
-| Every day, at the slots in `configs/content.json` | One short per platform | Shorts feed |
-| Sun, 18:00 | `gme story report` | Telegram: views, retention, subs, credits, £ |
+| Mon and Thu, 08:00 (again at 20:00 if the first run stopped) | `gme-story.timer` | `gme story auto`: makes and queues the next episode |
+| Tue and Fri, 19:00 | `gme-publish.timer` | The episode goes public on YouTube |
+| Daily, 12:30 and 20:30 | `gme-publish.timer` | One short per slot on YouTube, Instagram, Facebook, Threads and Bluesky |
+| Sun, 18:00 | `gme-story-report.timer` | `gme story report`: Telegram summary of what was posted, failed, is coming up, and AI spend |
 
-`gme story auto` runs these steps:
-1. **Premise:** the LLM picks a logline. It reads the series bible (`story/series.json`: cast, open threads such as "Article 89. Ask Mira.", what has already happened) and the analytics ranking of past hooks.
-2. **Script:** the LLM writes `episode.json`, which is validated:
-   - 1,000–1,300 words;
-   - second person;
-   - a fiction notice;
-   - 5 shorts, each 30–60 s, with a hook (60 s or less is best for reach);
-   - a known music mood for every scene.
-3. **Shot list:** the LLM writes `shots.json`, which is declarative and contains no code. For each scene it gives:
-   - a set from the library;
-   - the time of day and weather;
-   - the cast and their blocking, cued by spoken phrase (enter, walk to, face, expression, gesture, ride, hand over);
-   - props;
-   - camera (wide, medium, close or track, on a character);
-   - effects;
-   - sound cues.
+`gme story auto` (`gme/story_auto.py`, `gme/story_writer.py`):
+1. **Script.** Reads the series bible (`$GME_HOME/story/series.json`, seeded from `story/series.json`: world, cast, past episodes, open threads) and takes the least recently used genre. Code checks length, second person, no numerals, new title, distinct-looking new characters, and that each short's phrases exist and last 20 to 75 s. A draft that fails goes back with the reasons, at most twice.
+2. **Judge.** A second model checks safety (nothing real, nothing explicit, not mistakable for news, not a retelling), second person and sense. Unsafe never passes.
+3. **Staging.** The model picks from a fixed library: 14 sets (`sets.js`), 22 actions, 9 camera moves, 4 effects and the sound list. `compile_scene` drops anything the library cannot do. `director.js` turns the result into animation and adds cuts to any shot longer than 9 s.
+4. **Narrate, render, look.** The picture is rendered once (about 15 minutes on the N95), then a vision check looks at two frames of every scene. Broken scenes are restaged simply and only those re-render; too many broken scenes stop the run.
+5. **Mix, QA, shorts, text checks, queue.** All or nothing: no post is queued unless everything passed.
 
-   It is validated against the set, prop and action library.
-4. **Narrate**, cached and budget-guarded, then build the timeline.
-5. **Direct:** the generic director (`render/story/director.js`) turns `shots.json` into scenes, using CINE, KIT and CAST.
-6. **Render** the episode, mix it and run technical QA.
-7. **Visual QA:**
-   - Stills are rendered at every cue.
-   - Automated checks: characters inside the frame and big enough, nothing blank, text readable.
-   - Optionally, a small vision-model review.
+A run that stops resumes at the stage it reached. After three failed runs an episode is set aside and the next run starts a new one. Generated episodes live in `$GME_HOME/story/episodes/`.
 
-   A failure retries once with a simpler shot list. If that also fails, nothing is posted and a Telegram alert goes out.
-8. **Shorts** are cut and pass QA.
-9. **Queue:** the episode and shorts go into the existing queue and are published by the existing Postiz flow. No new posting engine.
+**Stop everything:** `gme pause`. **Make one by hand:** `gme story auto [--no-queue]`.
 
 ## Outreach levers built in
 - Every short opens on a hook card in the first 3 s and ends with "Full story on the channel".
@@ -70,14 +51,7 @@ No upgrade is needed. The local guard now records credits actually charged, and 
 - Series continuity: each episode ends on a thread for the next one. Playlists by series.
 - Weekly learning: the hooks, premises and lengths that retain best are weighted up in the next premise and script prompts.
 
-## Build order
-1. ✅ Pipeline, pilot, letterboxed shorts, credit-accurate guard.
-2. **Director and shot-list schema:** generalise the ep001 staging into templates, then re-stage ep001 from a shot list to prove it.
-3. **Writer:** premise, script and shot list from the LLM, validated against the schemas.
-4. **Visual QA**, plus a retry with a simpler fallback.
-5. **Publishing:** queue integration and the publish schedule.
-6. **N95 deployment:** Chromium for the renderer, systemd timers, Telegram alerts, a test run.
-7. **Reports and the analytics feedback loop.**
-8. **Rig v2** toward `STYLE.md`, in steps, each checked on a test scene.
-
-The pilot goes public only when the owner says "launch". After that, the loop runs on its own.
+## Not built yet
+- Views, retention and follower counts are not collected, so the report has none and the writer does not learn from results. `write_script` already takes a `learned` note for when they are.
+- Custom YouTube thumbnails and playlists.
+- Rig v2 toward `STYLE.md` (tapered limbs, blended expressions, blinking).

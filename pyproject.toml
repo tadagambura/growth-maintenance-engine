@@ -7,7 +7,7 @@ dependencies = []
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "numpy>=1.26"]
-story = ["numpy>=1.26", "elevenlabs>=2.80"]
+story = ["numpy>=1.26", "elevenlabs>=2.80", "anthropic>=2.21"]
 voice = ["elevenlabs>=2.80", "python-dotenv>=1.0"]
 
 [tool.pytest.ini_options]

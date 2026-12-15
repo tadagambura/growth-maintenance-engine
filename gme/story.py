@@ -345,7 +345,8 @@ def qa_video(path: Path, size: tuple[int, int], min_s: float, max_s: float) -> l
     return problems
 
 
-def render_episode(ep_dir: str | Path, jobs: int = 8) -> Path:
+def render_episode(ep_dir: str | Path, jobs: int = 8, check=None) -> Path:
+    """check(picture, plan) -> True when it changed the staging, so the picture is rendered once more (cached scenes are kept)."""
     ep = load_episode(ep_dir)
     wd = work_dir(ep)
     state = State(wd / "state.json")
@@ -356,6 +357,8 @@ def render_episode(ep_dir: str | Path, jobs: int = 8) -> Path:
     silent = wd / "picture.mp4"
     try:
         cues = run_renderer(plan_p, silent, jobs)
+        if check and check(silent, plan):
+            cues = run_renderer(plan_p, silent, jobs)
         state.done("picture", file=str(silent))
         audio = mix(plan, cues, wd)
         state.done("sound", file=str(audio))

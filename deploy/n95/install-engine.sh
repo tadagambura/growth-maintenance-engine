@@ -15,7 +15,7 @@ mkdir -p "$DATA"; chmod 700 "$DATA"
 cd "$ENGINE"
 python3 -m venv .venv
 . .venv/bin/activate
-pip install -q -e ".[voice]"
+pip install -q -e ".[voice,story]"
 ( cd render && npm install --silent && npx playwright-core install --with-deps chromium ffmpeg )
 
 # the ElevenLabs SDK reads its key from the engine's own .env (git-ignored)
@@ -61,6 +61,14 @@ Persistent=true
 WantedBy=timers.target
 UNIT
 
+# story episodes: made Monday and Thursday, published Tuesday and Friday 19:00 (docs/growth/STORY_AUTOMATION.md).
+# A second run the same evening picks up a run that stopped; it does nothing when the episode is already queued.
+run "make and queue the next story episode" "story auto --jobs 3" | sed 's/TimeoutStartSec=1500/TimeoutStartSec=36000/; s/Nice=10/Nice=15\nCPUWeight=20\nMemoryHigh=6G/' | sudo tee /etc/systemd/system/gme-story.service >/dev/null
+run "weekly story report" "story report" | sudo tee /etc/systemd/system/gme-story-report.service >/dev/null
+timer() { printf '[Unit]\nDescription=%s\n[Timer]\n%s\nPersistent=true\n[Install]\nWantedBy=timers.target\n' "$1" "$2"; }
+timer "Make the next story episode (Mon and Thu 08:00 London; retry 20:00)" "OnCalendar=Mon,Thu *-*-* 08,20:00:00 Europe/London" | sudo tee /etc/systemd/system/gme-story.timer >/dev/null
+timer "Weekly story report (Sunday 18:00 London)" "OnCalendar=Sun *-*-* 18:00:00 Europe/London" | sudo tee /etc/systemd/system/gme-story-report.timer >/dev/null
+
 # tell the owner on Telegram when a run fails (the only time the engine bothers anyone)
 sudo tee /etc/systemd/system/gme-alert@.service >/dev/null <<UNIT
 [Unit]
@@ -72,6 +80,6 @@ ExecStart=/bin/sh -c 'curl -s --max-time 20 "https://api.telegram.org/bot\$TELEG
 UNIT
 
 sudo systemctl daemon-reload
-sudo systemctl enable --now gme-daily.timer gme-publish.timer
+sudo systemctl enable --now gme-daily.timer gme-publish.timer gme-story.timer gme-story-report.timer
 systemctl list-timers 'gme-*' --no-pager
 echo "Done. Test now with:  cd $ENGINE && GME_HOME=$DATA .venv/bin/python -m gme status"
