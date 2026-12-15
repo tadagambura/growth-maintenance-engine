@@ -106,7 +106,8 @@ def main(argv: list[str] | None = None) -> int:
     vs.add_parser("previews"); vsave = vs.add_parser("save"); vsave.add_argument("generated_voice_id")
     vsay = vs.add_parser("say"); vsay.add_argument("text"); vsay.add_argument("--out", default="kaos-line.mp3")
     st = sub.add_parser("story", help="story episodes: plan, render, shorts, status, deliver (review only; never publishes)")
-    st.add_argument("action", choices=["plan", "render", "shorts", "status", "deliver"])
+    st.add_argument("action", choices=["plan", "render", "shorts", "status", "deliver", "queue"])
+    st.add_argument("--release", help="ISO time for the episode (default: next Tue/Fri 19:00 London)")
     st.add_argument("episode", help="episode folder, e.g. story/episodes/ep001-night-shift-president")
     st.add_argument("--dry", action="store_true", help="plan with estimated timings, no ElevenLabs spend")
     st.add_argument("--jobs", type=int, default=8)
@@ -242,6 +243,21 @@ def _story(a) -> int:
             return 2
         for p in story.deliver(a.episode, Path(a.to)):
             print(p)
+    elif a.action == "queue":
+        from datetime import datetime, timezone
+        from .daily import build_env
+        from .story_publish import queue_episode
+        env = build_env(ROOT, home())
+        connected = getattr(env.publisher, "connected", None)
+        if connected is None:
+            print("story queue: real posting is off (configs/postiz.json)", file=sys.stderr)
+            return 1
+        ep = story.load_episode(a.episode)
+        release = datetime.fromisoformat(a.release) if a.release else None
+        out = queue_episode(ep, story.finished_files(a.episode), env.queue, {x.app_id: x for x in env.apps.values()},
+                            connected, datetime.now(timezone.utc), release)
+        print(json.dumps(out, indent=2))
+        return 1 if out["qa_failed"] else 0
     else:
         print(json.dumps(story.status(a.episode), indent=2))
     return 0

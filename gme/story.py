@@ -48,8 +48,14 @@ def load_episode(ep_dir: str | Path) -> dict:
     return ep
 
 
+def story_home() -> Path:
+    """$GME_HOME/story (the engine's data folder on the N95; ./data/story elsewhere)."""
+    import os
+    return Path(os.environ.get("GME_HOME", ROOT / "data")) / "story"
+
+
 def work_dir(ep: dict, home: Path | None = None) -> Path:
-    d = (home or ROOT / "data" / "story") / ep["id"]
+    d = (home or story_home()) / ep["id"]
     d.mkdir(parents=True, exist_ok=True)
     return d
 
@@ -242,9 +248,9 @@ def captions(plan: dict, offset: float = 0.0, scenes: set | None = None, max_wor
 def write_plan(ep: dict, wd: Path, dry: bool = False) -> dict:
     state = State(wd / "state.json")
     try:
-        usage = VoiceUsage(ROOT / "data" / "voice_usage.json")
+        usage = VoiceUsage(story_home().parent / "voice-usage.json")      # shared with the daily engine
         before = sum(len(ln.text) for ln in lines_of(ep))
-        spoken = narrate(ep, ROOT / "data" / "story" / "voice-cache", dry=dry, usage=usage)
+        spoken = narrate(ep, story_home() / "voice-cache", dry=dry, usage=usage)
     except Exception as e:
         state.failed("narration", str(e))
         raise
@@ -421,6 +427,18 @@ def render_shorts(ep_dir: str | Path, jobs: int = 8, only: str | None = None) ->
 def status(ep_dir: str | Path) -> dict:
     ep = load_episode(ep_dir)
     return State(work_dir(ep) / "state.json").data
+
+
+def finished_files(ep_dir: str | Path) -> dict:
+    """The episode and short files that passed QA (from state.json)."""
+    ep = load_episode(ep_dir)
+    wd = work_dir(ep)
+    st = State(wd / "state.json").data["stages"]
+    if "qa" not in st:
+        raise StoryError(f"{ep['id']} has not passed QA yet")
+    here = lambda f: wd / Path(f).name           # files are found by name, so a work folder can move between hosts
+    return {"episode": here(st["qa"]["file"]),
+            "shorts": {k.split(":", 1)[1]: here(v["file"]) for k, v in st.items() if k.startswith("short:")}}
 
 
 def deliver(ep_dir: str | Path, dest: Path) -> list[Path]:
