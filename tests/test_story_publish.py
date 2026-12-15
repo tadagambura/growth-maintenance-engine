@@ -82,3 +82,15 @@ def test_an_episode_whose_title_looks_like_a_short_still_holds_its_release_slot(
     q.add(cfg, "youtube", "x", datetime(2026, 12, 16, 12, 35, tzinfo=timezone.utc), now, media="/d/story/ep001/ep001-sh1-the-doorstep-clause.mp4")
     assert free_release(q, now) == datetime(2026, 12, 18, 19, 0, tzinfo=timezone.utc)
     assert _taken_short_slots(q) == {"2026-12-16A"}
+
+
+def test_an_ordinary_publishing_failure_is_reported(tmp_path):
+    from gme.publisher import publish_due
+    q, now, said = Queue(str(tmp_path / "q.db")), datetime(2026, 12, 15, 19, 10, tzinfo=timezone.utc), []
+    q.add(APPS["kaoticchainz"], "youtube", "The Night Shift President", now, now, media="/d/story/ep001/ep001-x.mp4")
+
+    class Down:
+        def publish(self, post):
+            raise TimeoutError("upload timed out")
+    out = publish_due(q, Down(), APPS, now, alert=said.append)
+    assert len(out["failed"]) == 1 and "Night Shift President" in said[0] and "timed out" in said[0]

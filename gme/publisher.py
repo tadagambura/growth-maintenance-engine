@@ -62,6 +62,12 @@ def publish_due(queue: Queue, publisher: Publisher, apps: dict[str, AppConfig], 
                               f"`gme backfill --platform {post.platform}`.\n{error[:300]}")
                     except Exception:
                         pass
+            elif alert:                                     # any other failure: say so once, the post will not retry by itself
+                try:
+                    alert(f"A {post.platform} post for {cfg.name} failed and was not published (post {post.id}): "
+                          f"\"{post.text.strip().splitlines()[0][:80]}\"\n{error[:300]}")
+                except Exception:
+                    pass
         else:
             queue.mark_published(post.id, external, now)
             result["published"].append(post.id)
