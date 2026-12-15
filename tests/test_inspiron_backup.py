@@ -1,4 +1,5 @@
 """The off-machine backup script, run for real against stand-ins for rsync and ssh."""
+import fcntl
 import os
 import shutil
 import socket
@@ -88,3 +89,15 @@ def test_a_missing_database_dump_fails_loudly(site):
     assert "no complete database dump" in result.stdout
     assert (remote / "videos/a.mp4").exists()
     assert not (remote / "state").exists()
+
+
+def test_a_second_run_stops_while_one_is_still_going(site):
+    _, gme, remote, env = site
+    with open(gme / ".inspiron-backup.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        result = run(env)
+    assert result.returncode == 0, result.stderr
+    assert "still running" in result.stdout
+    assert not (remote / "videos").exists()
+    run(env)
+    assert (remote / "videos/a.mp4").exists()

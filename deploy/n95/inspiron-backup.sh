@@ -6,8 +6,11 @@
 set -euo pipefail
 GME="${GME_HOME:-/srv/gme}"
 HOST="${BACKUP_HOST:-192.168.1.126}"; WHO="${BACKUP_USER:-tada}"; MAC="${BACKUP_MAC:-8c:ec:4b:b4:f7:c5}"; PORT="${BACKUP_PORT:-22}"
-SSH="ssh -i $HOME/.ssh/inspiron_backup_ed25519 -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new"
+SSH="ssh -i $HOME/.ssh/inspiron_backup_ed25519 -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=30 -o ServerAliveCountMax=4 -o StrictHostKeyChecking=accept-new"
 if [ "${1:-}" = "--if-noon-london" ] && [ "$(TZ=Europe/London date +%H)" != 12 ]; then exit 0; fi
+# One at a time: a second run could power the Inspiron off in the middle of the first one's copy.
+exec 9>"$GME/.inspiron-backup.lock"
+flock -n 9 || { echo "$(date -Is) another backup is still running, so this one stopped"; exit 0; }
 
 alert() {
   local t c
@@ -26,7 +29,7 @@ if ! up; then
 fi
 # Put the Inspiron back to sleep however this ends, but only if this script woke it.
 trap '[ "$woke" != yes ] || $SSH "$WHO@$HOST" poweroff || true' EXIT
-rsync -a --partial -e "$SSH" "$GME/data/videos/" "$WHO@$HOST:videos/"
+timeout 6h rsync -a --partial --timeout=300 -e "$SSH" "$GME/data/videos/" "$WHO@$HOST:videos/"
 echo "$(date -Is) copied videos (woken: $woke)"
 
 # Latest nightly database dumps, queue and settings, encrypted to a certificate whose private key
@@ -43,5 +46,5 @@ file="$out/gme-state-$(date +%F).tar.gz.cms"
   openssl cms -encrypt -binary -stream -aes256 -outform DER -out "$file.part" "$CERT"
 mv "$file.part" "$file"
 find "$out" -type f -name 'gme-state-*' -mtime +60 -delete
-rsync -a -e "$SSH" "$out/" "$WHO@$HOST:state/"
+timeout 1h rsync -a --timeout=300 -e "$SSH" "$out/" "$WHO@$HOST:state/"
 echo "$(date -Is) copied databases and settings, encrypted (dumps of ${latest##*/})"
