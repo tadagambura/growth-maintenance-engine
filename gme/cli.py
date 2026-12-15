@@ -105,6 +105,8 @@ def main(argv: list[str] | None = None) -> int:
     v = sub.add_parser("voice"); vs = v.add_subparsers(dest="vcmd", required=True)
     vs.add_parser("previews"); vsave = vs.add_parser("save"); vsave.add_argument("generated_voice_id")
     vsay = vs.add_parser("say"); vsay.add_argument("text"); vsay.add_argument("--out", default="kaos-line.mp3")
+    mt = sub.add_parser("metrics", help="collect results for every post and channel, or show what is stored")
+    mt.add_argument("action", choices=["collect", "show"])
     st = sub.add_parser("story", help="story episodes: plan, render, shorts, status, deliver (review only; never publishes)")
     st.add_argument("action", choices=["plan", "render", "shorts", "status", "deliver", "queue", "auto", "report"])
     st.add_argument("--release", help="ISO time for the episode (default: next Tue/Fri 19:00 London)")
@@ -118,6 +120,19 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "story":
         return _story(a)
     h = home()
+    if a.cmd == "metrics":
+        from datetime import datetime, timezone
+        from . import metrics
+        if a.action == "show":
+            db, now = metrics.open_db(h / "metrics.db"), datetime.now(timezone.utc)
+            print("\n".join(metrics.summary(db, now)))
+            for v in metrics.scores(metrics.latest(db), now):
+                print(f"{v['score']:5.1f}x {v['views']:6d} views  {v['series']}/{v['format']}/{v['genre']}  {v['hook'][:70]}")
+            return 0
+        from .daily import build_env
+        out = metrics.run(build_env(ROOT, h))
+        print(json.dumps(out, indent=1))
+        return 1 if out.get("errors") and not out["posts"] else 0    # some gaps are normal; nothing at all is a fault
     if a.cmd == "pause":
         (h / "PAUSED").write_text(date.today().isoformat())
         print("paused: nothing will publish until `gme resume`")

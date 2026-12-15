@@ -30,6 +30,8 @@ service gme-story "make and queue the next story episode" "story auto --jobs 3"
 service gme-story-report "weekly story report" "story report"
 timer gme-story "Make the next story episode (Mon and Thu 08:00 London, again at 20:00 if it stopped)" "Mon,Thu *-*-* 08,20:00:00 Europe/London"
 timer gme-story-report "Weekly story report (Sunday 18:00 London)" "Sun *-*-* 18:00:00 Europe/London"
+service gme-metrics "collect results for every post and channel" "metrics collect"
+timer gme-metrics "Collect results four times a day, away from posting times" "*-*-* 03,09,15,22:20:00 Europe/London"
 cat > "$UNITS/gme-story-alert@.service" <<'UNIT'
 [Unit]
 Description=Alert: %i failed
@@ -39,5 +41,5 @@ EnvironmentFile=/srv/gme/secrets.env
 ExecStart=/bin/sh -c 'curl -s --max-time 20 "https://api.telegram.org/bot$$TELEGRAM_BOT_TOKEN/sendMessage" --data-urlencode "chat_id=$$TELEGRAM_CHAT_ID" --data-urlencode "text=Growth engine: %i failed. Run: journalctl --user -u %i -n 50" >/dev/null'
 UNIT
 systemctl --user daemon-reload
-systemctl --user enable --now gme-story.timer gme-story-report.timer
+systemctl --user enable --now gme-story.timer gme-story-report.timer gme-metrics.timer
 systemctl --user list-timers 'gme-*' --no-pager

@@ -51,7 +51,15 @@ A run that stops resumes at the stage it reached. After three failed runs an epi
 - Series continuity: each episode ends on a thread for the next one. Playlists by series.
 - Weekly learning: the hooks, premises and lengths that retain best are weighted up in the next premise and script prompts.
 
+## Results
+`gme metrics collect` (`gme/metrics.py`, `gme-metrics.timer`, four times a day) stores dated snapshots of every post and channel in `$GME_HOME/metrics.db`, for the app videos as well as the stories:
+- **Posts:** YouTube (views, likes, comments), Instagram (views, reach, likes, comments, shares, saves), Facebook (views, reactions), Threads (views, likes, replies, reposts, quotes), Bluesky (likes, replies, reposts, quotes, saves; it has no view count).
+- **Channels:** YouTube watch time, average view length and percentage, subscribers gained and lost; Instagram reach; Facebook views and follows; Threads views; Bluesky followers.
+- **What each post was:** link, hook, length, format, genre or kind, episode.
+
+`gme metrics show` ranks videos against the normal video of the same kind on the same platform. Once at least 5 story shorts are 3 days old, the same ranking goes to the writer as a hint.
+
 ## Not built yet
-- Views, retention and follower counts are not collected, so the report has none and the writer does not learn from results. `write_script` already takes a `learned` note for when they are.
+- Per-video retention curves, traffic sources, audience age and country, and comment text: Postiz does not expose them.
 - Custom YouTube thumbnails and playlists.
 - Rig v2 toward `STYLE.md` (tapered limbs, blended expressions, blinking).
