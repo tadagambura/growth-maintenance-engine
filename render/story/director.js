@@ -13,7 +13,8 @@ var DIRECTOR = (() => {
   const smooth = (t, a, b) => ease.sine(clamp((t - a) / Math.max(1e-6, b - a), 0, 1));
   const PROPS = { pizza: "pizzaBox", pizzaBox: "pizzaBox", book: "book", folder: "folder", pen: "pen", rifle: "rifle", phone: "phoneHand",
     mug: "mug", sandwich: "sandwich", mic: "mic" };
-  const WALK = 48, RUN = 115;                      // world units per second
+  const WALK = 54, RUN = 115, COME = 190;                       // world units per second
+  const wrap = (s, n) => s.split(" ").reduce((a, w) => { const l = a[a.length - 1]; if (l && (l + " " + w).length <= n) a[a.length - 1] = l + " " + w; else a.push(w); return a; }, []);
   const HEAD = 76;                                 // head height above the floor for a man of scale 1
 
   function scooter(K, x0) {
@@ -74,9 +75,9 @@ var DIRECTOR = (() => {
       for (const c of spec.cast || []) {
         // someone who enters during the scene starts off screen
         const ent = (spec.beats || []).find((b) => b.do === "enter" && b.who === (c.id || c.who)), home = ent?.to ?? c.x ?? 0;
-        const x0 = ent ? home + (ent.side === "right" ? 260 : -260) : c.x ?? 0;
+        const x0 = ent ? home + (ent.side === "right" ? COME : -COME) : c.x ?? 0;
         const m = CAST.make(K, c.who, { x: x0, face: ent ? (ent.side === "right" ? -1 : 1) : c.face ?? 1, expr: c.expr || "neutral", y: set.floor ?? null });
-        m._home = home; m._off = x0;
+        m._home = home; m._off = x0; m._in = ent ? T(ent.at, 0) : -1; m._there = ent ? m._in + COME / (ent.run ? RUN : WALK) : -1; m._out = Infinity;
         men[c.id || c.who] = m; m._x = x0;      // _x: where the plan has put them so far (for distances)
         if (c.hold && PROPS[c.hold]) { const p = K.w.prop(KIT[PROPS[c.hold]], { z: 2, steam: c.hold.startsWith("pizza") ? 1 : 0 }); p.w = K.w; p.attach(m, "r", 0, 0, 0); if (c.on !== "scooter") m.carry(K.tl, 0, "r", 11, -36); props[c.id || c.who] = p; }
         if (c.on === "scooter") { sc = sc || scooter(K, (c.x ?? 0) + 6); const riding = { on: true }; m._ride = riding; CAST.ride(K, m, () => (riding.on ? sc.state() : null), { back: !!c.back }); }
@@ -92,7 +93,7 @@ var DIRECTOR = (() => {
         switch (b.do) {
           case "enter": { const x1 = m._home; m.walk(K.tl, t, Math.abs(x1 - m._x) / (b.run ? RUN : WALK), x1); m._x = x1; K.sfx(b.run ? "footsteps_run" : "footsteps_soft", t, { dur: Math.abs(x1 - m._off) / (b.run ? RUN : WALK), gain: 0.35 }); break; }
           case "walk": case "run": { const tx = typeof b.to === "string" ? planX(b.to) : b.to ?? m._x, x1 = typeof b.to === "string" ? tx - (b.gap ?? 34) * (Math.sign(tx - m._x) || 1) : tx; const d = Math.max(0.4, Math.abs(x1 - m._x) / (b.do === "run" ? RUN : WALK)); m.walk(K.tl, t, d, x1); m._x = x1; K.sfx(b.do === "run" ? "footsteps_run" : "footsteps_soft", t, { dur: d, gain: 0.35 }); break; }
-          case "exit": { const x1 = m._x + (b.side === "left" ? -300 : 300); m._x = x1; m.walk(K.tl, t, 300 / (b.run ? RUN : WALK), x1); break; }
+          case "exit": { m._out = t + 0.8; const x1 = m._x + (b.side === "left" ? -300 : 300); m._x = x1; m.walk(K.tl, t, 300 / (b.run ? RUN : WALK), x1); break; }
           case "face": K.tl.at(t, () => { m.face = typeof b.to === "string" ? Math.sign(posX(b.to) - m.rx.v) || 1 : (b.dir ?? 1); }); break;
           case "expr": m.face_(K.tl, t, b.expr || "neutral"); break;
           case "look": K.tl.at(t, () => m.to(K.tl, t, 0.4, { look: [typeof b.at_who === "string" ? posX(b.at_who) : m.rx.v + m.face * 60, b.up ? 0 : (who(b.at_who)?.floor.v ?? 106) - HEAD] })); break;
@@ -102,8 +103,8 @@ var DIRECTOR = (() => {
           case "hold": { const p = K.w.prop(KIT[PROPS[b.prop] || "phoneHand"], { z: 2, x: -9999 }); p.w = K.w; K.tl.at(t, () => p.attach(m, b.hand || "r", 0, 0, 0)); m.carry(K.tl, t, b.hand || "r", 11, -40); props[b.who] = p; break; }
           case "talk": K.talk(m, t, b.until ? Tend(b.until) : Math.min(K.dur, t + (b.dur ?? 3))); break;
           case "hop": m.hop(K.tl, t, b.h ?? 14); break;
-          case "sit": m.sit(K.tl, t); break;
-          case "stand": m.stand(K.tl, t); break;
+          case "sit": m._seat = CAST.sit(K, m, t, m._x); break;
+          case "stand": { const seat = m._seat; K.tl.at(t, () => { if (seat) seat.on = false; }); m.stand(K.tl, t); break; }
           case "recoil": m.face_(K.tl, t, "shock"); m.to(K.tl, t, 0.15, { lean: -0.22 * m.face, crouch: 4 }); m.to(K.tl, t + 0.7, 0.6, { lean: 0, crouch: 0 }); K.sfx("gasp", t, { gain: 0.4 }); break;
           case "slump": m.face_(K.tl, t, b.expr || "ohno"); m.to(K.tl, t, 1.2, { crouch: 6, lean: 0.12 * m.face, tilt: 0.2 }); break;
           case "straighten": m.face_(K.tl, t, b.expr || "neutral"); m.to(K.tl, t, 1.0, { crouch: 0, lean: -0.03 * m.face, tilt: 0 }); break;
@@ -134,32 +135,38 @@ var DIRECTOR = (() => {
         D.world({ rim: set.rim, blur: 5 });
         set.front(D, t, oo);
         for (const s of stamps) D.stamp(s.lines, s.t, s.dur);
-        for (const p of phones) if (t >= p.t && t < p.t + p.dur) D.screen((g, W, H) => { const k = ease.outBack(clamp((t - p.t) / 0.45, 0, 1)), h = H * 0.84 * k; if (h > 10) KIT.phoneUI(g, W / 2, H / 2, h, [{ kind: "head", text: p.lines[0] || "NEW ORDER" }, ...p.lines.slice(1).map((x) => ({ text: x, size: 0.036 }))]); });
+        for (const p of phones) if (t >= p.t && t < p.t + p.dur) D.screen((g, W, H) => { const k = ease.outBack(clamp((t - p.t) / 0.45, 0, 1)), h = H * 0.74 * k; if (h > 10) KIT.phoneUI(g, W / 2, H / 2, h, [{ kind: "head", text: p.lines[0] || "NEW ORDER" }, ...p.lines.slice(1).flatMap((x) => wrap(x, 17)).map((x) => ({ text: x, size: 0.04, gap: 0.06 }))]); });
       };
       // ---- camera
       const ids = Object.keys(men);
-      const centre = (list) => { const xs = list.map(posX); return xs.length ? (Math.min(...xs) + Math.max(...xs)) / 2 : 0; };
-      const span = (list) => { const xs = list.map(posX); return xs.length ? Math.max(...xs) - Math.min(...xs) : 0; };
+      // frame the people who are in the scene at that point: someone still on the way in counts as arrived, someone gone does not count
+      const at = (id, t) => { const m = men[id]; return t < m._there ? m._home : m.rx.v; };
+      const here = (t) => { const l = ids.filter((id) => men[id]._in <= t + 1.5 && men[id]._out > t + 0.5); return l.length ? l : ids; };
+      const centre = (list, t) => { const xs = list.map((i) => at(i, t)); return xs.length ? (Math.min(...xs) + Math.max(...xs)) / 2 : 0; };
+      const span = (list, t) => { const xs = list.map((i) => at(i, t)); return xs.length ? Math.max(...xs) - Math.min(...xs) : 0; };
       const floorOf = (id) => who(id)?.floor.v ?? 106;
       const shake = (t) => shakes.reduce((a, s) => a + (t >= s.t && t < s.t + s.dur ? s.k * (1 - (t - s.t) / s.dur) : 0), 0);
-      const frame = (sh) => (t, st) => {
-        const on = sh.on || ids[0], wid = sh.with, f = floorOf(on), m = who(on);
+      const idOf = (id) => (men[id] ? id : ids.find((k) => men[k].who === id));
+      const frame = (sh, start = 0) => (t, st) => {
+        const all = here(start), on = all.includes(idOf(sh.on)) ? idOf(sh.on) : all[0], wid = all.includes(idOf(sh.with)) && idOf(sh.with) !== on ? idOf(sh.with) : null;
+        const m = men[on], s = m ? m.s : 1, f = floorOf(on), x = on ? m.rx.v : 0, cx = centre(all, t), d = sh.dur ?? 4;
+        const sat = m && m._seat?.on ? 13 * s : 0, head = f - HEAD * s + sat;          // a seated head is lower
         let c;
         switch (sh.cam) {
-          case "wide": c = { x: centre(ids), y: 46, z: clamp(150 / (span(ids) + 110), 0.55, 1.1) }; break;
-          case "two": { const l = [on, wid].filter(Boolean); c = { x: centre(l), y: f - 54, z: clamp(120 / (span(l) + 70), 0.9, 1.9) }; break; }
-          case "close": c = { x: posX(on) + (m ? m.face * 6 : 0), y: f - HEAD + 6, z: 2.6 }; break;
-          case "push": c = { x: posX(on), y: lerp(f - 54, f - HEAD + 6, smooth(st, 0, sh.dur ?? 4)), z: lerp(1.3, 2.5, smooth(st, 0, sh.dur ?? 4)) }; break;
-          case "pull": c = { x: lerp(posX(on), centre(ids), smooth(st, 0, sh.dur ?? 4)), y: lerp(f - HEAD + 6, 30, smooth(st, 0, sh.dur ?? 4)), z: lerp(2.4, 0.6, smooth(st, 0, sh.dur ?? 4)) }; break;
-          case "track": c = { x: posX(on) + (m ? m.face * 26 : 0), y: f - 50, z: sh.z ?? 1.25, hand: 0.6 }; break;
-          case "low": c = { x: posX(on), y: f - 30, z: 1.6 }; break;
-          case "establish": c = { x: lerp(centre(ids) - 80, centre(ids), smooth(st, 0, 5)), y: 0, z: 0.5 }; break;
-          default: c = { x: posX(on), y: f - 52, z: 1.5 };          // medium
+          case "wide": c = { x: cx, y: 46, z: clamp(150 / (span(all, t) + 110), 0.55, 1.1) }; break;
+          case "two": { const l = [on, wid].filter(Boolean); c = { x: centre(l, t), y: f - 54, z: clamp(120 / (span(l, t) + 70), 0.9, 1.45) }; break; }
+          case "close": c = { x: x + m.face * 6, y: head + 6, z: 2.6 / s }; break;
+          case "push": c = { x, y: lerp(head + 22, head + 6, smooth(st, 0, d)), z: lerp(1.3, 2.4, smooth(st, 0, d)) / s }; break;
+          case "pull": c = { x: lerp(x, cx, smooth(st, 0, d)), y: lerp(head + 6, 34, smooth(st, 0, d)), z: lerp(2.4, 0.75, smooth(st, 0, d)) }; break;
+          case "track": c = { x: x + m.face * 26, y: f - 50, z: sh.z ?? 1.25, hand: 0.6 }; break;
+          case "low": c = { x, y: f - 47 * s, z: 1.15 / s }; break;
+          case "establish": c = { x: lerp(cx - 60, cx, smooth(st, 0, 5)), y: 20, z: lerp(0.6, 0.72, smooth(st, 0, 6)) }; break;
+          default: c = { x, y: head + 24 * s, z: 1.45 / s };          // medium
         }
         c.shake = (c.shake || 0) + shake(t);
         return c;
       };
-      let shots = (spec.shots || []).map((sh) => ({ start: T(sh.at, 0), cam: frame(sh), draw }));
+      let shots = (spec.shots || []).map((sh) => ({ start: T(sh.at, 0), cam: frame(sh, T(sh.at, 0)), draw }));
       if (!shots.length || shots[0].start > 0) shots.unshift({ start: 0, cam: frame({ cam: "wide" }), draw });
       shots.sort((a, b) => a.start - b.start);
       shots = shots.filter((sh, i) => !i || sh.start - shots[i - 1].start > 0.8);
@@ -168,7 +175,7 @@ var DIRECTOR = (() => {
       shots.forEach((sh, i) => {
         full.push(sh);
         const until = shots[i + 1]?.start ?? K.dur, n = Math.ceil((until - sh.start) / 9) - 1;
-        for (let k = 1; k <= n; k++) { const j = full.length, on = ids[j % Math.max(1, ids.length)]; full.push({ start: sh.start + (k * (until - sh.start)) / (n + 1), cam: frame({ cam: extra[j % extra.length], on, with: ids.find((x) => x !== on), dur: 6 }), draw }); }
+        for (let k = 1; k <= n; k++) { const j = full.length, on = ids[j % Math.max(1, ids.length)]; full.push({ start: sh.start + (k * (until - sh.start)) / (n + 1), cam: frame({ cam: extra[j % extra.length], on, with: ids.find((x) => x !== on), dur: 6 }, sh.start + (k * (until - sh.start)) / (n + 1)), draw }); }
       });
       shots = full;
       shots[0].fadeIn = spec.fade_in ?? 0.4;

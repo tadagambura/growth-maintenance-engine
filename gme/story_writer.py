@@ -24,12 +24,15 @@ SHORT_S = (20.0, 75.0)
 SETS = {"city_night": "rainy harbour city street at night", "city_day": "city street, blue sky", "palace": "presidential palace gates at night",
         "war_room": "control room with big screens and a table", "office": "wood-panelled office, desk, window", "kitchen": "steel kitchen at night",
         "studio": "TV studio, ON AIR screen, camera", "sea": "deck of a small fishing boat at night", "hillside": "dark hillside above the city, rain",
-        "alley": "brick alley, bins, street lamp", "room": "plain room, could be a flat, a cell, a waiting room", "dawn": "city street at sunrise"}
+        "alley": "brick alley, bins, street lamp", "room": "plain room, could be a flat, a cell, a waiting room", "dawn": "city street at sunrise",
+        "cafe": "warm cafe, deli or small shop: counter, shelves of jars, big window", "hall": "grand hall with columns: court, museum, ballroom, ceremony"}
 KNOWN = ("kaos", "mira", "draycott", "bram", "marlow")
 EXTRAS = ("soldier", "officer", "official", "civilian", "fisher")
 ACC = ("glasses", "bun", "bob", "peaked", "moustache", "beard", "nightcap", "helmet", "medals", "tie")
 EXPR = ("neutral", "happy", "shock", "ohno", "huh", "sleepy", "zen")
 PROPS = ("pizza", "book", "folder", "pen", "phone", "mug", "sandwich", "mic")
+KNOWN_LOOKS = (("bun", "glasses"), ("peaked", "moustache", "medals"), ("peaked", "moustache"), ("beard",), ("nightcap", "beard"), ("bob",))
+HAIR = ("#d98a2b", "#8a3b2a", "#e6d3a3", "#3a2a5a", "#5a3a22")      # hair and accessory colours for new characters, by name
 CAMS = ("wide", "two", "medium", "close", "push", "pull", "track", "low", "establish")
 DOES = ("enter", "walk", "run", "exit", "face", "expr", "look", "point", "reach", "wave", "give", "hold", "talk", "hop", "sit", "stand",
         "recoil", "slump", "straighten", "nod", "shrug", "ride")
@@ -57,11 +60,12 @@ def one_of(*v) -> dict:
     return {"type": "string", "enum": list(v)}
 
 
+SHORT = obj(name=S, hook=S, from_scene=N, from_phrase=S, to_scene=N, to_phrase=S)
 SCRIPT_SCHEMA = obj(
     title=S, genre=S, logline=S, ending=S, thread=S,
     new_characters=arr(obj(id=S, name=S, role=S, colour=S, accessories=arr(one_of(*ACC)))),
     scenes=arr(obj(name=S, set=one_of(*SETS), music=one_of(*STORY_MOODS), lines=arr(obj(text=S, gap=N)))),
-    shorts=arr(obj(name=S, hook=S, from_scene=N, from_phrase=S, to_scene=N, to_phrase=S)))
+    shorts=arr(SHORT))
 
 STAGE_SCHEMA = obj(scenes=arr(obj(
     scene=S, rain={"type": "boolean"},
@@ -214,6 +218,9 @@ def check_script(sc: dict, series: dict) -> list[str]:
     for c in sc["new_characters"]:
         if not re.fullmatch(r"[a-z]{2,14}", c["id"]) or c["id"] in KNOWN + EXTRAS or c["id"] in series.get("characters", {}):
             bad.append(f"character id '{c['id']}' must be a new short lowercase word")
+        looks = {frozenset(a) for a in KNOWN_LOOKS} | {frozenset(x["acc"]) for x in series.get("characters", {}).values()}
+        if not c["accessories"] or frozenset(c["accessories"][:3]) in looks:
+            bad.append(f"character {c['id']} would look like somebody else in the series: choose a different combination of accessories")
         if not re.fullmatch(r"#[0-9a-fA-F]{6}", c["colour"]):
             bad.append(f"character {c['id']}: colour must be a hex colour")
     return bad + check_shorts(sc)[1]
@@ -252,12 +259,21 @@ makes_sense is false only if the plot has a break a viewer would notice: an unex
 List each concrete problem in one sentence, quoting the words concerned. Leave problems empty when all three are true."""
 
 
+SHORTS_SYSTEM = """Choose exactly five short clips from this narrated episode. Each is one continuous stretch of 75 to 150 spoken words (count them), inside one scene or across two neighbouring scenes, that makes sense on its own and ends on a punch or a cliffhanger. Clips must not overlap. from_scene and to_scene are the scene numbers given. from_phrase and to_phrase are three to six consecutive words copied exactly from those scenes: the first and last words of the clip. hook is at most twelve words, shown as text above the video."""
+
+
 def write_script(model: Model, series: dict, genre: str, characters: dict, pilot: dict, learned: str = "") -> dict:
     base, note, why = script_prompt(series, genre, characters, pilot, learned), "", []
     for attempt in range(3):
         sc = model.ask(SCRIPT_SYSTEM, base + note, SCRIPT_SCHEMA, est=0.15)
         why = check_script(sc, series)
         hard = [w for w in why if not w.startswith("short ")]
+        if not hard and len(check_shorts(sc)[0]) < 4:         # the story is fine: choose the clips again, not the whole script
+            fix = model.ask(SHORTS_SYSTEM, json.dumps({"problems_with_the_last_choice": why, "scenes": [
+                {"scene": i, "narration": " ".join(ln["text"] for ln in s["lines"])} for i, s in enumerate(sc["scenes"], 1)]},
+                ensure_ascii=False), obj(shorts=arr(SHORT)), effort="low", est=0.05)
+            sc["shorts"] = fix["shorts"]
+            why = check_shorts(sc)[1]
         if not hard and len(check_shorts(sc)[0]) >= 4:        # four working shorts are enough; the rest are dropped
             v = model.ask(JUDGE_SYSTEM, json.dumps({"title": sc["title"], "logline": sc["logline"],
                           "narration": [" ".join(ln["text"] for ln in s["lines"]) for s in sc["scenes"]],
@@ -266,6 +282,7 @@ def write_script(model: Model, series: dict, genre: str, characters: dict, pilot
                 sc["shorts"] = check_shorts(sc)[0]
                 return sc
             why = v["problems"] or ["an independent reader rejected it"]
+        print(f"script draft {attempt + 1} sent back: " + "; ".join(why[:6]), flush=True)
         note = ("\n\nYour previous draft:\n" + json.dumps(sc, ensure_ascii=False) +
                 "\n\nIt has these problems. Return the whole episode again with them fixed and everything else kept:\n- " + "\n- ".join(why[:12]))
     raise StoryError("no acceptable script after 3 tries: " + "; ".join(why[:6]))
@@ -286,7 +303,7 @@ def to_episode(sc: dict, ep_id: str) -> dict:
               for k, sh in enumerate(sc["shorts"], 1)]
     return {"id": ep_id, "slug": re.sub(r"[^a-z0-9]+", "-", sc["title"].lower()).strip("-")[:48], "title": sc["title"].strip(),
             "logline": sc["logline"].strip(), "genres": [sc["genre"]], "fiction_notice": NOTICE, "lead": "kaos", "ending": sc["ending"],
-            "thread": sc["thread"], "new_characters": {c["id"]: {"name": c["name"], "role": c["role"], "col": c["colour"], "acc": c["accessories"][:3]}
+            "thread": sc["thread"], "new_characters": {c["id"]: {"name": c["name"], "role": c["role"], "col": c["colour"], "acc": c["accessories"][:3], "acc_col": HAIR[sum(map(ord, c["id"])) % len(HAIR)]}
                                                        for c in sc["new_characters"]},
             "voice": {"stability": 0.42, "similarity_boost": 0.8}, "scenes": scenes, "shorts": shorts}
 
@@ -437,7 +454,7 @@ def compile_scene(raw: dict, scene: dict, people: set[str], sounds: set[str]) ->
             bad.append(f"{sid}: sound '{f['name']}' does not exist")
         elif at is not None and f["name"] != "rain":
             sfx.append({"at": at, "name": f["name"], "gain": 0.5})
-    rain = 1 if raw["rain"] and scene["set"] not in ("city_day", "dawn", "war_room", "studio", "kitchen", "office") else 0
+    rain = 1 if raw["rain"] and scene["set"] not in ("city_day", "dawn", "war_room", "studio", "kitchen") else 0
     return {"set": scene["set"], "set_opts": {"rain": rain}, "cast": cast, "beats": beats, "shots": shots, "fx": fx, "sfx": sfx}, bad
 
 
@@ -454,7 +471,7 @@ def stage_episode(model: Model, ep: dict, characters: dict, series: dict) -> tup
     made = {**series.get("characters", {}), **ep["new_characters"]}
     cast = {**{k: characters[k]["permanent"] for k in KNOWN}, **{k: f"{v['name']}: {v['role']}" for k, v in made.items()},
             **{k: "unnamed extra" for k in EXTRAS}}
-    raw = model.ask(STAGE_SYSTEM, stage_prompt(ep, cast, set(NAMES)), STAGE_SCHEMA, est=0.35)
+    raw = model.ask(STAGE_SYSTEM, stage_prompt(ep, cast, set(NAMES)), STAGE_SCHEMA, effort="low", est=0.3)
     got, notes, scenes = {r["scene"]: r for r in raw["scenes"]}, [], {}
     for s in ep["scenes"]:
         if not s["lines"]:
@@ -467,7 +484,7 @@ def stage_episode(model: Model, ep: dict, characters: dict, series: dict) -> tup
             notes.append(f"{s['id']}: no staging came back, simple staging used")
     scenes["s02"] = {"card": {"kind": "title", "title": ep["title"], "notice": ep["fiction_notice"]}}
     scenes[ep["scenes"][-1]["id"]] = {"card": {"kind": "end"}}
-    return {"characters": {k: {"col": v["col"], "acc": v["acc"]} for k, v in made.items()}, "scenes": scenes}, notes
+    return {"characters": {k: {x: v[x] for x in ("col", "acc", "acc_col") if x in v} for k, v in made.items()}, "scenes": scenes}, notes
 
 
 def save_staging(doc: dict, ep_dir: Path) -> None:

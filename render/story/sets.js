@@ -102,6 +102,26 @@ var SETS = (() => {
       front: rainFront },
     room: { rim: WARM, back(D, t, o) { interior({ sky0: "#1a1620", sky1: "#221c26", wall: o.wall || "#3a3344", wall2: "#2a2432", trim: "#4a4256", floorTop: "#3a3030", floorBot: "#161212" })(D, t, o); D.layer(1, (g) => { KIT.window(g, D, -120, -20, 40, 60, { t, sky: o.night === false ? "#9fd0ff" : "#0b1222" }); KIT.door(g, 220, 106, { open: o.doorOpen ?? 0, col: "#55606e", lit: "#c9a070" }); }); },
       front(D) { D.vignette(0.55); } },
+    cafe: { rim: WARM, back(D, t, o) {
+        interior({ sky0: "#3a2a22", sky1: "#4a3628", wall: "#b98a5a", wall2: "#8a5f3e", trim: "#7a5236", floorTop: "#6b4a34", floorBot: "#2e1f16" })(D, t, o);
+        D.layer(1, (g) => {
+          KIT.window(g, D, -150, -34, 84, 84, { t, sky: o.night ? "#131b30" : "#bfe3f5", rain: o.rain ?? 0, frame: "#5a3a26" });
+          KIT.door(g, -230, 106, { open: o.doorOpen ?? 0, col: "#a5482f", lit: "#ffe2a8" });
+          for (const [i, y] of [[0, -18], [1, 10]]) { g.fillStyle = "#5a3a26"; g.fillRect(-10, y, 190, 3.5); for (let k = 0; k < 13; k++) { const h = 10 + ((k * 7 + i * 5) % 5) * 1.6; g.fillStyle = ["#d9a441", "#b8343a", "#5b8a4a", "#e9e1cc", "#3f7f93"][(k * 3 + i) % 5]; g.fillRect(-4 + k * 14, y - h, 8, h); g.fillStyle = "#3a2619"; g.fillRect(-4 + k * 14, y - h - 2, 8, 2); } }
+          g.fillStyle = "#6b4028"; g.fillRect(20, 70, 190, 36); g.fillStyle = "#e9d8b8"; g.fillRect(16, 66, 198, 5);
+          g.strokeStyle = "#4e2d1b"; g.lineWidth = 1; for (let x = 26; x < 208; x += 30) g.strokeRect(x, 76, 24, 24);
+          for (const x of [-60, 40, 140]) { g.strokeStyle = "#2a1d14"; g.lineWidth = 1; g.beginPath(); g.moveTo(x, -200); g.lineTo(x, -52); g.stroke(); g.fillStyle = "#2a1d14"; g.beginPath(); g.moveTo(x - 9, -44); g.lineTo(x + 9, -44); g.lineTo(x + 3, -53); g.lineTo(x - 3, -53); g.fill(); D.glowAt(x, -40, 46, "#ffd9a0", 0.35); }
+        }); },
+      front(D) { D.vignette(0.4); } },
+    hall: { rim: WARM, back(D, t, o) {
+        interior({ sky0: "#241d2c", sky1: "#33293c", wall: "#57485f", wall2: "#362c40", trim: "#75627c", floorTop: "#7d6a58", floorBot: "#2e2620", panel: false })(D, t, o);
+        D.layer(1, (g) => {
+          for (let x = -420; x <= 420; x += 120) { g.fillStyle = "#8a7a8f"; g.fillRect(x - 8, -160, 16, 262); g.fillStyle = "#a292a6"; g.fillRect(x - 8, -160, 5, 262); g.fillStyle = "#6b5c70"; g.fillRect(x - 13, 98, 26, 8); }
+          for (let x = -360; x <= 360; x += 120) KIT.window(g, D, x - 17, -50, 34, 92, { t, sky: o.night === false ? "#bfe3f5" : "#141c34", rain: o.rain ?? 0, frame: "#2a2232" });
+          g.fillStyle = "#8f2f3a"; g.fillRect(-600, 106, 1200, 7);
+          for (const x of [-120, 120]) D.glowAt(x, -50, 90, "#ffd9a0", 0.3);
+        }); },
+      front(D) { D.vignette(0.5); } },
     dawn: { rim: WARM, back(D, t, o) {
         D.sky([[0, "#2a2f5a"], [0.45, "#c46a5a"], [0.8, "#ffb46b"], [1, "#ffe0a0"]]);
         D.layer(0.08, () => { KIT.sun(D, 60, 120, 14, 1); KIT.rays(D, 60, 120, 12, 500, "#ffd9a0", 0.12, t); }, 0.08);

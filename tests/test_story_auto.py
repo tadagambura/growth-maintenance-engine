@@ -28,7 +28,7 @@ def script(**over):
     shorts = [{"name": f"Short {k}", "hook": "You have one minute.", "from_scene": k * 2 + 1, "from_phrase": "You open door",
                "to_scene": k * 2 + 1, "to_phrase": f"door {'alpha charlie echo golf india'.split()[k]} charlie and your hands"} for k in range(5)]
     return {"title": "The Last Locksmith", "genre": "heist comedy", "logline": "You open a door.", "ending": "All is well.", "thread": "A key.",
-            "new_characters": [{"id": "ida", "name": "Ida", "role": "a locksmith", "colour": "#7a2f5a", "accessories": ["bob"]}],
+            "new_characters": [{"id": "ida", "name": "Ida", "role": "a locksmith", "colour": "#7a2f5a", "accessories": ["bob", "glasses"]}],
             "scenes": scenes, "shorts": shorts, **over}
 
 
@@ -79,6 +79,13 @@ def test_writer_sends_problems_back_and_the_judge_can_refuse():
     unsafe = {**OK, "safe": False, "problems": ["gore"]}
     with pytest.raises(story.StoryError, match="gore"):
         sw.write_script(FakeModel(*[x for _ in range(3) for x in (script(), unsafe)]), SERIES, "heist comedy", sw.load_characters(), pilot)
+
+
+def test_bad_clips_are_chosen_again_without_rewriting_the_story():
+    s = script(); s["shorts"] = [{**x, "to_phrase": "never said"} for x in s["shorts"]]
+    m = FakeModel(s, {"shorts": script()["shorts"]}, OK)
+    got = sw.write_script(m, SERIES, "x", sw.load_characters(), {"scenes": []})
+    assert len(got["shorts"]) == 5 and m.asked[1][0] == sw.SHORTS_SYSTEM
 
 
 def test_staging_keeps_only_what_the_library_can_do():
