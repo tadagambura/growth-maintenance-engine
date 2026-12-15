@@ -132,7 +132,7 @@ def run(env, jobs: int = 3, queue: bool = True, now: datetime | None = None, mod
         ep_p = ep_dir / "episode.json"
         if not ep_p.exists():
             pilot = json.loads((ROOT / "story/episodes/ep001-night-shift-president/episode.json").read_text(encoding="utf-8"))
-            sc = sw.write_script(model, series, next_genre(series), chars, pilot)
+            sc = sw.write_script(model, series, next_genre(series), chars, pilot, learned=_learned(env, clock()))
             ep_p.write_text(json.dumps(sw.to_episode(sc, job["id"]), indent=1, ensure_ascii=False))
         ep = json.loads(ep_p.read_text(encoding="utf-8"))
         job["title"] = ep["title"]
@@ -180,6 +180,15 @@ def run(env, jobs: int = 3, queue: bool = True, now: datetime | None = None, mod
         return {"failed": str(e)[:1500], "stage": stage, "episode": job["id"], "notes": notes, "ai_gbp": round(model.spent, 3)}
 
 
+def _learned(env, now: datetime) -> str:
+    """What viewers responded to. Missing results never stop an episode."""
+    from . import metrics
+    try:
+        return metrics.learned(metrics.open_db(env.home / "metrics.db"), now)
+    except Exception:
+        return ""
+
+
 def text_problems(ep: dict, cfg) -> list[str]:
     from . import qa
     out = [f"episode: {p}" for p in qa.check(story_publish.episode_text(ep), "youtube", cfg)]
@@ -221,6 +230,11 @@ def report(env, now: datetime | None = None, send: bool = True) -> str:
     if series.get("in_progress"):
         lines.append(f"unfinished: {series['in_progress']['id']} after {series['in_progress']['tries']} tries")
     lines.append(f"AI this month: £{env.guard.ledger.total(month=month, category='ai'):.2f} of £{env.models['story']['monthly_gbp']:.2f}")
+    from . import metrics
+    try:
+        lines += metrics.summary(metrics.open_db(env.home / "metrics.db"), now)
+    except Exception as e:
+        lines.append(f"results could not be read: {type(e).__name__}: {e}"[:200])
     text = "\n".join(lines)
     if send:
         _alert(env, text)
