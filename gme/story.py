@@ -142,6 +142,7 @@ def narrate(ep: dict, cache: Path, client=None, dry: bool = False, usage: VoiceU
         if left - need < RESERVE_CHARS:
             raise StoryError(f"ElevenLabs: {need} characters needed, {left} left, {RESERVE_CHARS} kept for the daily engine")
     out = []
+    before = remaining_characters(client) if (todo and not dry and client is not None) else None
     for i, ln in enumerate(lines):
         key = _line_key(ln.text, voice)
         meta_p, audio_p = cache / f"{key}.json", cache / f"{key}.mp3"
@@ -168,9 +169,10 @@ def narrate(ep: dict, cache: Path, client=None, dry: bool = False, usage: VoiceU
             dur = len(decode(audio_p)) / SR
             meta = {"text": ln.text, "duration": dur, "words": [[w.text, w.start, w.end] for w in words]}
             meta_p.write_text(json.dumps(meta))
-            if usage:
-                usage.add(len(ln.text), date.today())
         out.append({"scene": ln.scene, "index": ln.index, "gap": ln.gap, "audio": str(audio_p) if audio_p else None, **meta})
+    if usage and before is not None:
+        # record what ElevenLabs actually charged (credits), not raw characters: the v4 voice bills ~0.42 per char
+        usage.add(max(0, before - remaining_characters(client)), date.today())
     return out
 
 
