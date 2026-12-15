@@ -29,7 +29,7 @@ No upgrade is needed. The local guard now records credits actually charged, and 
 
 | When (Europe/London) | Unit on the N95 | What it does |
 |---|---|---|
-| Mon and Thu, 08:00 (again at 20:00 if the first run stopped) | `gme-story.timer` | `gme story auto`: makes and queues the next episode |
+| Mon and Thu, 08:00 (again at 20:00 if the first run stopped) | `gme-story.timer` | `gme story auto`: makes and queues the next episode. Skips if the next Tuesday or Friday slot already has one |
 | Tue and Fri, 19:00 | `gme-publish.timer` | The episode goes public on YouTube |
 | Daily, 12:30 and 20:30 | `gme-publish.timer` | One short per slot on YouTube, Instagram, Facebook, Threads and Bluesky |
 | Sun, 18:00 | `gme-story-report.timer` | `gme story report`: Telegram summary of what was posted, failed, is coming up, and AI spend |
@@ -47,7 +47,7 @@ A run that stops resumes at the stage it reached. After three failed runs an epi
 
 ## Outreach levers built in
 - Every short opens on a hook card in the first 3 s and ends with "Full story on the channel".
-- Episode titles are written for search and click-through, and the thumbnail is a rendered frame with a big headline.
+- Episode titles are written for search and click-through, and YouTube picks the thumbnail for now (see "Not built yet").
 - Series continuity: each episode ends on a thread for the next one. Playlists by series.
 - Weekly learning: the hooks, premises and lengths that retain best are weighted up in the next premise and script prompts.
 
@@ -61,5 +61,5 @@ A run that stops resumes at the stage it reached. After three failed runs an epi
 `gme metrics show` ranks videos against the normal video of the same kind on the same platform. Once at least 5 story shorts are 3 days old, the same ranking goes to the writer as a hint.
 
 ## Not built yet
-- Custom YouTube thumbnails and playlists.
+- Custom YouTube thumbnails and playlists. Thumbnails need a phone-verified channel, and ours is not verified yet (checked 15 Dec 2026: `longUploadsStatus` is `eligible`, not `allowed`). Until it is, YouTube refuses the thumbnail and Postiz marks the post with an error, though the video still goes live. The owner verifies at youtube.com/verify.
 - Rig v2 toward `STYLE.md` (tapered limbs, blended expressions, blinking).
