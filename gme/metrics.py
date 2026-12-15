@@ -258,6 +258,8 @@ def summary(db: sqlite3.Connection, now: datetime) -> list[str]:
                       "AND metric IN ('subscribers_gained', 'subscribers_lost') AND day >= ?", (since,)).fetchone()[0]
     if gain is not None:
         lines.append(f"YouTube subscribers: {int(gain):+d} (YouTube reports about 3 days late)")
+    from . import youtube_insights
+    lines += youtube_insights.summary(db)
     top = scores(posts, now)
     if top:
         lines.append(f"Best so far: \"{top[0]['hook'][:70]}\", {top[0]['score']:.1f}x normal views")
@@ -271,7 +273,13 @@ def run(env, now: datetime | None = None) -> dict:
     hist = env.home / "history.json"
     db = open_db(env.home / "metrics.db")
     try:
-        return collect(env.queue, db, lambda path: env.publisher._call("GET", path), env.publisher.cfg["integrations"], postiz_releases(), now,
+        out = collect(env.queue, db, lambda path: env.publisher._call("GET", path), env.publisher.cfg["integrations"], postiz_releases(), now,
                        json.loads(hist.read_text()) if hist.exists() else [], env.home / "story" / "episodes")
+        from . import youtube_insights as yt
+        try:                                            # after collect: Postiz has just refreshed its one-hour token
+            out["youtube"] = yt.collect(db, yt.client(yt.access_token()), now)
+        except Exception as e:
+            out["errors"].append(f"youtube insights: {type(e).__name__}"[:200])
+        return out
     finally:
         db.close()
