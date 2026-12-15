@@ -49,8 +49,10 @@ sg docker -c "gme-compose pull && gme-compose up -d"   # sg: docker group withou
 sudo tee /etc/systemd/system/gme-backup.service >/dev/null <<UNIT
 [Unit]
 Description=GME database backup
+OnFailure=gme-alert@%n.service
 [Service]
 Type=oneshot
+TimeoutStartSec=1800
 User=$USER
 ExecStart=/bin/bash $GME/engine/deploy/n95/backup.sh
 UNIT
