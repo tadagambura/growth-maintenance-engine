@@ -29,7 +29,7 @@ REPORTS = "https://youtubeanalytics.googleapis.com/v2/reports"
 DATA = "https://www.googleapis.com/youtube/v3/"
 METRICS = "views,engagedViews,estimatedMinutesWatched,averageViewDuration,averageViewPercentage,likes,comments,shares,subscribersGained,subscribersLost"
 BREAKDOWNS = {"traffic": ("insightTrafficSourceType", "views"), "country": ("country", "views"), "device": ("deviceType", "views"),
-              "subscribed": ("subscribedStatus", "views"), "age_gender": ("ageGroup,gender", "viewerPercentage")}
+              "age_gender": ("ageGroup,gender", "viewerPercentage")}
 Get = Callable[[str, dict], dict]
 
 
