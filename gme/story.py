@@ -48,8 +48,14 @@ def load_episode(ep_dir: str | Path) -> dict:
     return ep
 
 
+def story_home() -> Path:
+    """$GME_HOME/story (the engine's data folder on the N95; ./data/story elsewhere)."""
+    import os
+    return Path(os.environ.get("GME_HOME", ROOT / "data")) / "story"
+
+
 def work_dir(ep: dict, home: Path | None = None) -> Path:
-    d = (home or ROOT / "data" / "story") / ep["id"]
+    d = (home or story_home()) / ep["id"]
     d.mkdir(parents=True, exist_ok=True)
     return d
 
@@ -242,9 +248,9 @@ def captions(plan: dict, offset: float = 0.0, scenes: set | None = None, max_wor
 def write_plan(ep: dict, wd: Path, dry: bool = False) -> dict:
     state = State(wd / "state.json")
     try:
-        usage = VoiceUsage(ROOT / "data" / "voice_usage.json")
+        usage = VoiceUsage(story_home().parent / "voice-usage.json")      # shared with the daily engine
         before = sum(len(ln.text) for ln in lines_of(ep))
-        spoken = narrate(ep, ROOT / "data" / "story" / "voice-cache", dry=dry, usage=usage)
+        spoken = narrate(ep, story_home() / "voice-cache", dry=dry, usage=usage)
     except Exception as e:
         state.failed("narration", str(e))
         raise
@@ -297,9 +303,14 @@ def mix(plan: dict, cues: dict, wd: Path, start: float = 0.0, end: float | None 
     return out
 
 
-def mux(video: Path, audio: Path, out: Path) -> None:
+WEB_X264 = ["-c:v", "libx264", "-crf", "21", "-preset", "medium", "-tune", "animation", "-maxrate", "8M",
+            "-bufsize", "16M", "-pix_fmt", "yuv420p"]          # ~1/3 the size of the master, visually the same
+
+
+def mux(video: Path, audio: Path, out: Path, encode: bool = False) -> None:
+    v = WEB_X264 if encode else ["-c:v", "copy"]
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(video), "-i", str(audio), "-map", "0:v", "-map", "1:a",
-                    "-c:v", "copy", "-c:a", "copy", "-shortest", "-movflags", "+faststart", str(out)], check=True)
+                    *v, "-c:a", "copy", "-shortest", "-movflags", "+faststart", str(out)], check=True)
 
 
 def qa_video(path: Path, size: tuple[int, int], min_s: float, max_s: float) -> list[str]:
@@ -349,7 +360,7 @@ def render_episode(ep_dir: str | Path, jobs: int = 8) -> Path:
         audio = mix(plan, cues, wd)
         state.done("sound", file=str(audio))
         final = wd / f"{ep['id']}-{ep['slug']}.mp4"
-        mux(silent, audio, final)
+        mux(silent, audio, final, encode=True)
         srt = final.with_suffix(".srt")
         from .captions import to_srt
         srt.write_text(to_srt(captions(plan)))
@@ -421,6 +432,18 @@ def render_shorts(ep_dir: str | Path, jobs: int = 8, only: str | None = None) ->
 def status(ep_dir: str | Path) -> dict:
     ep = load_episode(ep_dir)
     return State(work_dir(ep) / "state.json").data
+
+
+def finished_files(ep_dir: str | Path) -> dict:
+    """The episode and short files that passed QA (from state.json)."""
+    ep = load_episode(ep_dir)
+    wd = work_dir(ep)
+    st = State(wd / "state.json").data["stages"]
+    if "qa" not in st:
+        raise StoryError(f"{ep['id']} has not passed QA yet")
+    here = lambda f: wd / Path(f).name           # files are found by name, so a work folder can move between hosts
+    return {"episode": here(st["qa"]["file"]),
+            "shorts": {k.split(":", 1)[1]: here(v["file"]) for k, v in st.items() if k.startswith("short:")}}
 
 
 def deliver(ep_dir: str | Path, dest: Path) -> list[Path]:

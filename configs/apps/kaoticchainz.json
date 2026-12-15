@@ -10,14 +10,14 @@
     "Greetings": 1.0
   },
   "platforms": {
-    "tiktok": 1,
+    "tiktok": 0,
     "instagram": 1,
     "youtube": 1,
     "facebook": 1,
     "threads": 1,
     "bluesky": 1,
-    "x": 1,
-    "pinterest": 1
+    "x": 0,
+    "pinterest": 0
   },
   "publishing_mode": "automatic",
   "budgets": {
