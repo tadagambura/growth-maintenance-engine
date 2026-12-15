@@ -1,0 +1,28 @@
+{
+ "_note": "Seed for the series bible. The engine copies this to $GME_HOME/story/series.json and adds each new episode there.",
+ "world": "The Kaotic Chainz story universe: a fictional country, the Republic of Merovia, capital Port Aster (a rainy harbour city), neighbour Kesh. Ordinary people get dropped into extraordinary situations and solve them with what they know. Funny, tense, warm. Never real places, people, parties, brands or events.",
+ "lead": "kaos",
+ "genre_rotation": [
+  "heist comedy",
+  "survival thriller",
+  "mystery",
+  "political thriller",
+  "time-loop comedy",
+  "courtroom drama",
+  "disaster adventure",
+  "spy comedy",
+  "sports underdog",
+  "ghost story with a rational answer"
+ ],
+ "characters": {},
+ "episodes": [
+  {
+   "id": "ep001",
+   "title": "The Night Shift President",
+   "genre": "political thriller",
+   "logline": "A delivery rider walks into the palace at midnight and walks out as acting president, with a general who wants a war and six hours to stop him.",
+   "ending": "Kaos gives the presidency back without signing anything, and goes back to riding. General Draycott is exposed. Mira, the legal aide, and Bram, the night caretaker, are now friends.",
+   "thread": "Under the tip on a new palace order someone typed: Article eighty-nine. Ask Mira."
+  }
+ ]
+}

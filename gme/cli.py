@@ -106,12 +106,13 @@ def main(argv: list[str] | None = None) -> int:
     vs.add_parser("previews"); vsave = vs.add_parser("save"); vsave.add_argument("generated_voice_id")
     vsay = vs.add_parser("say"); vsay.add_argument("text"); vsay.add_argument("--out", default="kaos-line.mp3")
     st = sub.add_parser("story", help="story episodes: plan, render, shorts, status, deliver (review only; never publishes)")
-    st.add_argument("action", choices=["plan", "render", "shorts", "status", "deliver", "queue"])
+    st.add_argument("action", choices=["plan", "render", "shorts", "status", "deliver", "queue", "auto", "report"])
     st.add_argument("--release", help="ISO time for the episode (default: next Tue/Fri 19:00 London)")
-    st.add_argument("episode", help="episode folder, e.g. story/episodes/ep001-night-shift-president")
+    st.add_argument("episode", nargs="?", help="episode folder, e.g. story/episodes/ep001-night-shift-president")
     st.add_argument("--dry", action="store_true", help="plan with estimated timings, no ElevenLabs spend")
     st.add_argument("--jobs", type=int, default=8)
     st.add_argument("--only", help="one short id")
+    st.add_argument("--no-queue", action="store_true", help="auto: make everything but schedule nothing")
     st.add_argument("--to", help="review folder for deliver")
     a = ap.parse_args(argv)
     if a.cmd == "story":
@@ -228,6 +229,19 @@ def main(argv: list[str] | None = None) -> int:
 
 def _story(a) -> int:
     from . import story
+    if a.action in ("auto", "report"):
+        from .daily import build_env
+        from . import story_auto
+        env = build_env(ROOT, home())
+        if a.action == "report":
+            print(story_auto.report(env))
+            return 0
+        out = story_auto.run(env, jobs=a.jobs, queue=not a.no_queue)
+        print(json.dumps(out, indent=2))
+        return 1 if out.get("failed") else 0
+    if not a.episode:
+        print("story: which episode folder?", file=sys.stderr)
+        return 2
     if a.action == "plan":
         ep = story.load_episode(a.episode)
         plan = story.write_plan(ep, story.work_dir(ep), dry=a.dry)

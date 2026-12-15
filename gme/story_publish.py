@@ -40,6 +40,17 @@ def next_release(now: datetime) -> datetime:
     raise AssertionError("unreachable")
 
 
+def free_release(queue: Queue, now: datetime) -> datetime:
+    """The next release slot that no other story episode already holds."""
+    rows = queue.db.execute("SELECT scheduled_for FROM posts WHERE platform = 'youtube' AND media LIKE '%/story/%' "
+                            "AND media NOT LIKE '%-sh%'").fetchall()
+    taken = {datetime.fromisoformat(r[0]).astimezone(LONDON).date() for r in rows}
+    at = next_release(now)
+    while at.astimezone(LONDON).date() in taken:
+        at = next_release(at)
+    return at
+
+
 def episode_text(ep: dict) -> str:
     title = ep.get("youtube_title") or f'{ep["title"]} | A Kaotic Chainz Story'
     return (f"{title}\n\n{ep['logline']}\n\n{ep['fiction_notice']}\n\n"

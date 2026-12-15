@@ -94,5 +94,10 @@
     K.tl.at(t + 0.6, () => { prop.attach(b, kB, 0, 0); a.relax(K.tl, t + 0.6, kA); });
   };
 
-  window.CAST = { make, ride, hold, pass, LOOK, ACC };
+  // a new character from data: {col, s, acc: ["glasses", "bun", ...], acc_col}; known characters keep their identity
+  const define = (name, { col = "#55606e", s = 1, acc = [], acc_col } = {}) => {
+    if (LOOK[name]) return;
+    LOOK[name] = { col, s: Math.min(1.2, Math.max(0.7, s)), hat(c, hd, ha, sc) { for (const a of acc) { if (a === "medals") ACC.medals(c, this, sc); else if (a === "tie") ACC.tie(c, this, sc, acc_col); else if (ACC[a]) ACC[a](c, hd, sc, this.face, acc_col); } } };
+  };
+  window.CAST = { define, make, ride, hold, pass, LOOK, ACC };
 })();
