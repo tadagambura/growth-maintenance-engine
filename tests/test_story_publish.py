@@ -71,3 +71,14 @@ def test_missing_files_stop_everything(tmp_path):
     f["episode"].unlink()
     with pytest.raises(StoryPublishError):
         queue_episode(EP, f, Queue(), APPS, lambda p: True, NOW)
+
+
+def test_an_episode_whose_title_looks_like_a_short_still_holds_its_release_slot(tmp_path):
+    """'ep001-night-shift-president' contains '-sh': it was once mistaken for a short, and two episodes took one slot."""
+    from gme.story_publish import _taken_short_slots, free_release
+    q, now = Queue(str(tmp_path / "q.db")), datetime(2026, 12, 15, 10, 0, tzinfo=timezone.utc)
+    cfg = load_all(ROOT / "configs/apps")["kaoticchainz"]
+    q.add(cfg, "youtube", "x", datetime(2026, 12, 15, 19, 5, tzinfo=timezone.utc), now, media="/d/story/ep001/ep001-night-shift-president.mp4")
+    q.add(cfg, "youtube", "x", datetime(2026, 12, 16, 12, 35, tzinfo=timezone.utc), now, media="/d/story/ep001/ep001-sh1-the-doorstep-clause.mp4")
+    assert free_release(q, now) == datetime(2026, 12, 18, 19, 0, tzinfo=timezone.utc)
+    assert _taken_short_slots(q) == {"2026-12-16A"}

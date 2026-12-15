@@ -43,7 +43,7 @@ def next_release(now: datetime) -> datetime:
 def free_release(queue: Queue, now: datetime) -> datetime:
     """The next release slot that no other story episode already holds."""
     rows = queue.db.execute("SELECT scheduled_for FROM posts WHERE platform = 'youtube' AND media LIKE '%/story/%' "
-                            "AND media NOT LIKE '%-sh%'").fetchall()
+                            "AND media NOT GLOB '*/ep*-sh[0-9]*-*'").fetchall()
     taken = {datetime.fromisoformat(r[0]).astimezone(LONDON).date() for r in rows}
     at = next_release(now)
     while at.astimezone(LONDON).date() in taken:
@@ -69,7 +69,7 @@ def short_text(ep: dict, sh: dict, platform: str) -> str:
 
 
 def _taken_short_slots(queue: Queue) -> set[str]:
-    rows = queue.db.execute("SELECT scheduled_for, media FROM posts WHERE media LIKE '%/story/%-sh%'").fetchall()
+    rows = queue.db.execute("SELECT scheduled_for, media FROM posts WHERE media GLOB '*/story/*/ep*-sh[0-9]*-*'").fetchall()
     out = set()
     for r in rows:
         t = datetime.fromisoformat(r[0]).astimezone(LONDON)

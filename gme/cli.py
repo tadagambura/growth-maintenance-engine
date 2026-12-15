@@ -238,7 +238,7 @@ def _story(a) -> int:
             return 0
         out = story_auto.run(env, jobs=a.jobs, queue=not a.no_queue)
         print(json.dumps(out, indent=2))
-        return 1 if out.get("failed") else 0
+        return 3 if out.get("failed") else 0        # 3: stopped, and the owner has been told
     if not a.episode:
         print("story: which episode folder?", file=sys.stderr)
         return 2
