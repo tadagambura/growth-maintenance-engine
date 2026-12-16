@@ -7,7 +7,7 @@ finished stage is never paid for twice (narration lines are cached by content ha
 
     python -m gme story plan    <episode dir> [--dry]     # narration (or estimated timings with --dry) + plan.json
     python -m gme story render  <episode dir> [--jobs 8]  # long-form 1920x1080 video
-    python -m gme story shorts  <episode dir>             # vertical 1080x1920 clips
+    python -m gme story shorts  <episode dir>             # the whole story in numbered 1080x1920 parts
     python -m gme story status  <episode dir>
 """
 from __future__ import annotations
@@ -379,19 +379,48 @@ def render_episode(ep_dir: str | Path, jobs: int = 8, check=None) -> Path:
         raise
 
 
-def short_window(plan: dict, short: dict) -> tuple[float, float]:
-    by = {s["id"]: s for s in plan["scenes"]}
-    (s0, p0), (s1, p1) = short["from"], short["to"]
-    a = find_phrase(by[s0]["words"], p0)
-    b = find_phrase(by[s1]["words"], p1)
-    if not a or not b:
-        raise StoryError(f"short {short['id']}: phrase not found")
-    return by[s0]["start"] + a[0] - 0.5, by[s1]["start"] + b[1] + float(short.get("tail", 1.2))
+PART_S = 62.0                  # the length a part aims for
+PARTS = (4, 7)                 # two episodes a week share 14 short slots, so seven parts is the most that keeps up
+
+
+def parts(plan: dict) -> list[dict]:
+    """The whole story cut into back-to-back parts, in order: [{part, of, start, end, fade}].
+
+    Nothing is skipped: each part starts where the one before it stopped, the first at the very beginning. Cuts fall
+    only in the silence between two spoken lines, at a scene change when one is near enough."""
+    told = [s for s in plan["scenes"] if s["lines"]]
+    end = told[-1]["start"] + told[-1]["dur"]
+    cuts = []                                            # (time, silence before it, cost)
+    for k, s in enumerate(told):
+        at = [(s["start"] + ln["start"], s["start"] + ln["start"] + ln["duration"]) for ln in s["lines"]]
+        for (_, stop), (nxt, _) in zip(at, at[1:]):
+            if nxt - stop >= 0.1:
+                cuts.append(((stop + nxt) / 2, (nxt - stop) / 2, 0.04))
+        if k + 1 < len(told):
+            cuts.append((s["start"] + s["dur"], s["start"] + s["dur"] - at[-1][1], 0.0))
+    n = max(PARTS[0], min(PARTS[1], round(end / PART_S)))
+    if len(cuts) < n - 1:
+        raise StoryError(f"only {len(cuts)} places to cut the story into {n} parts")
+    want = end / n
+    off = lambda a, b: ((b - a) / want - 1) ** 2
+    best = [(off(0.0, t) + c, [i]) for i, (t, _, c) in enumerate(cuts)]       # cheapest way to end part 1 at each cut
+    for _ in range(n - 2):
+        best = [min(((best[j][0] + off(cuts[j][0], t) + c, best[j][1] + [i]) for j in range(i) if best[j]), default=None)
+                for i, (t, _, c) in enumerate(cuts)]
+    _, chosen = min((b[0] + off(cuts[i][0], end), b[1]) for i, b in enumerate(best) if b)
+    edges = [(0.0, 0.0)] + [cuts[i][:2] for i in chosen] + [(end, 0.4)]
+    return [{"part": k, "of": n, "start": round(a[0], 3), "end": round(b[0], 3), "fade": round(min(0.4, max(0.04, b[1])), 3)}
+            for k, (a, b) in enumerate(zip(edges, edges[1:]), 1)]
+
+
+def part_text(plan: dict, part: dict) -> str:
+    """What the narrator says in one part."""
+    return " ".join(ln["text"] for s in plan["scenes"] for ln in s["lines"] if part["start"] <= s["start"] + ln["start"] < part["end"])
 
 
 def render_shorts(ep_dir: str | Path, jobs: int = 8, only: str | None = None) -> list[Path]:
-    """Cut each short from the finished landscape episode (picture and mix), letterboxed into 1080x1920 with the
-    hook above and captions below. No separate vertical render: one master, every platform."""
+    """Cut each part from the finished landscape episode (picture and mix), letterboxed into 1080x1920 with the part
+    number and hook above and captions below. No separate vertical render: one master, every platform."""
     ep = load_episode(ep_dir)
     wd = work_dir(ep)
     state = State(wd / "state.json")
@@ -401,20 +430,22 @@ def render_shorts(ep_dir: str | Path, jobs: int = 8, only: str | None = None) ->
         raise StoryError("render the episode first: `gme story render`")
     from .captions import to_json
     outs = []
-    for sh in ep.get("shorts", []):
+    if not ep.get("shorts"):
+        raise StoryError("the episode has not been split into parts yet")
+    for sh in ep["shorts"]:
         if only and sh["id"] != only:
             continue
-        t0, t1 = short_window(plan, sh)
+        t0, t1 = sh["start"], sh["end"]
         caps = [c for c in captions(plan, offset=t0, max_words=3, max_chars=20) if 0 <= c.start < t1 - t0]
         overlay = wd / f"{sh['id']}.overlay.json"
         overlay.write_text(json.dumps({"hook": sh["hook"], "captions": to_json(caps), "dur": t1 - t0, "start": t0,
-                                       "title": ep["title"]}))
-        out = wd / f"{ep['id']}-{sh['id']}-{re.sub(r'[^a-z0-9]+', '-', sh['name'].lower()).strip('-')}.mp4"
+                                       "title": ep["title"], "part": sh["part"], "of": sh["of"]}))
+        out = wd / f"{ep['id']}-{sh['id']}-part-{sh['part']}-of-{sh['of']}.mp4"
         cut = wd / f"{sh['id']}.cut.mp4"
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{t0:.3f}", "-i", str(master), "-t", f"{t1 - t0:.3f}",
                         "-vf", "scale=1080:-2,pad=1080:1920:0:(1920-ih)/2:black,setsar=1",
                         "-c:v", "libx264", "-crf", "18", "-preset", "veryfast", "-pix_fmt", "yuv420p",
-                        "-af", "afade=t=in:d=0.15,afade=t=out:st=" + f"{max(0, t1 - t0 - 0.4):.3f}" + ":d=0.4",
+                        "-af", "afade=t=in:d=0.15,afade=t=out:st=" + f"{t1 - t0 - sh['fade']:.3f}:d={sh['fade']}",
                         "-c:a", "aac", "-b:a", "192k", str(cut)], check=True)
         ov = cut.with_suffix(".ov.mp4")
         subprocess.run(["node", str(ROOT / "render" / "story" / "overlay_short.mjs"), "--in", str(cut), "--overlay",
@@ -430,6 +461,37 @@ def render_shorts(ep_dir: str | Path, jobs: int = 8, only: str | None = None) ->
             p.unlink(missing_ok=True)
         outs.append(out)
     return outs
+
+
+def thumbnail(ep_dir: str | Path, pick=None) -> Path:
+    """1280x720 picture for YouTube: one frame of the episode with its title. pick(sheet, n) -> which frame, from 1."""
+    ep = load_episode(ep_dir)
+    wd = work_dir(ep)
+    master = wd / f"{ep['id']}-{ep['slug']}.mp4"
+    told = [s for s in json.loads((wd / "plan.json").read_text())["scenes"] if s["lines"]][:12]
+    tmp = wd / "frames"
+    tmp.mkdir(exist_ok=True)
+    frames = []
+    for k, s in enumerate(told, 1):
+        f = tmp / f"thumb-{k:02d}.png"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{s['start'] + s['dur'] * 0.6:.2f}", "-i", str(master), "-frames:v", "1",
+                        "-vf", "scale=1280:720", str(f)], check=True)
+        frames.append(f)
+    k = 1
+    if pick:
+        sheet = tmp / "thumbs.jpg"
+        layout = "|".join(f"{(i % 3) * 640}_{(i // 3) * 360}" for i in range(len(frames)))
+        small = "".join(f"[{i}:v]scale=640:360[s{i}];" for i in range(len(frames)))
+        subprocess.run(["ffmpeg", "-v", "error", "-y", *[x for f in frames for x in ("-i", str(f))], "-filter_complex",
+                        small + "".join(f"[s{i}]" for i in range(len(frames))) + f"xstack=inputs={len(frames)}:layout={layout}:fill=black",
+                        "-frames:v", "1", str(sheet)], check=True)
+        k = pick(sheet, len(frames))
+    out = master.with_suffix(".thumb.jpg")
+    subprocess.run(["node", str(ROOT / "render" / "story" / "thumb.mjs"), "--in", str(frames[k - 1]), "--title", ep["title"], "--out", str(out)], check=True)
+    if not 10_000 < out.stat().st_size < 2_000_000:      # YouTube refuses anything over 2 MB
+        raise StoryError(f"thumbnail is {out.stat().st_size} bytes")
+    State(wd / "state.json").done("thumbnail", file=str(out), frame=k)
+    return out
 
 
 def status(ep_dir: str | Path) -> dict:

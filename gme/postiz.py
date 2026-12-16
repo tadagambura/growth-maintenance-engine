@@ -102,6 +102,12 @@ class PostizPublisher:
                 "shortLink": False, "tags": [],
                 "posts": [{"integration": {"id": channel}, "value": [{"content": post.text, "image": [media]}],
                            "settings": settings_for(post.platform, post, self.cfg)}]}
+        thumb = Path(post.media).with_suffix(".thumb.jpg")
+        if post.platform == "youtube" and thumb.is_file():
+            try:
+                body["posts"][0]["settings"]["thumbnail"] = self._upload(str(thumb))
+            except Exception:                            # a video without its thumbnail is better than no video
+                pass
         res = self._call("POST", "/posts", json_body=body)
         if not isinstance(res, list) or not res or "postId" not in res[0]:
             raise PostizError(f"unexpected create-post response: {str(res)[:200]}")

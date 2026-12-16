@@ -108,7 +108,7 @@ def main(argv: list[str] | None = None) -> int:
     mt = sub.add_parser("metrics", help="collect results for every post and channel, or show what is stored")
     mt.add_argument("action", choices=["collect", "show"])
     st = sub.add_parser("story", help="story episodes: plan, render, shorts, status, deliver (review only; never publishes)")
-    st.add_argument("action", choices=["plan", "render", "shorts", "status", "deliver", "queue", "auto", "report"])
+    st.add_argument("action", choices=["plan", "render", "shorts", "status", "deliver", "queue", "auto", "report", "thumbnail"])
     st.add_argument("--release", help="ISO time for the episode (default: next Tue/Fri 19:00 London)")
     st.add_argument("episode", nargs="?", help="episode folder, e.g. story/episodes/ep001-night-shift-president")
     st.add_argument("--dry", action="store_true", help="plan with estimated timings, no ElevenLabs spend")
@@ -116,6 +116,7 @@ def main(argv: list[str] | None = None) -> int:
     st.add_argument("--only", help="one short id")
     st.add_argument("--no-queue", action="store_true", help="auto: make everything but schedule nothing")
     st.add_argument("--to", help="review folder for deliver")
+    st.add_argument("--replace", action="store_true", help="queue: withdraw this episode's unsent shorts that are not in the new set")
     a = ap.parse_args(argv)
     if a.cmd == "story":
         return _story(a)
@@ -242,6 +243,13 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
+def _story_model():
+    from .daily import build_env
+    from .story_writer import Model
+    env = build_env(ROOT, home())
+    return Model(env.models, env.guard)
+
+
 def _story(a) -> int:
     from . import story
     if a.action in ("auto", "report"):
@@ -264,8 +272,15 @@ def _story(a) -> int:
     elif a.action == "render":
         print(story.render_episode(a.episode, jobs=a.jobs))
     elif a.action == "shorts":
+        from . import story_writer as sw
+        ep = story.load_episode(a.episode)
+        for note in sw.add_parts(_story_model(), ep, json.loads((story.work_dir(ep) / "plan.json").read_text()), Path(a.episode)):
+            print(note, file=sys.stderr)
         for p in story.render_shorts(a.episode, jobs=a.jobs, only=a.only):
             print(p)
+    elif a.action == "thumbnail":
+        from . import story_writer as sw
+        print(story.thumbnail(a.episode, sw.pick_frame(_story_model(), story.load_episode(a.episode))))
     elif a.action == "deliver":
         if not a.to:
             print("--to is required for deliver", file=sys.stderr)
@@ -275,7 +290,7 @@ def _story(a) -> int:
     elif a.action == "queue":
         from datetime import datetime, timezone
         from .daily import build_env
-        from .story_publish import queue_episode
+        from .story_publish import queue_episode, withdraw_unsent_shorts
         env = build_env(ROOT, home())
         connected = getattr(env.publisher, "connected", None)
         if connected is None:
@@ -283,7 +298,14 @@ def _story(a) -> int:
             return 1
         ep = story.load_episode(a.episode)
         release = datetime.fromisoformat(a.release) if a.release else None
-        out = queue_episode(ep, story.finished_files(a.episode), env.queue, {x.app_id: x for x in env.apps.values()},
+        files = story.finished_files(a.episode)
+        if a.replace:
+            from .story_auto import text_problems
+            if bad := text_problems(ep, env.apps["kaoticchainz"]):
+                print("story queue: nothing changed, the text checks refused: " + "; ".join(bad), file=sys.stderr)
+                return 1
+            print("withdrawn:", withdraw_unsent_shorts(env.queue, ep["id"], {str(p) for p in files["shorts"].values()}, datetime.now(timezone.utc)))
+        out = queue_episode(ep, files, env.queue, {x.app_id: x for x in env.apps.values()},
                             connected, datetime.now(timezone.utc), release)
         print(json.dumps(out, indent=2))
         return 1 if out["qa_failed"] else 0

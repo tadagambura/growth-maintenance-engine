@@ -117,3 +117,10 @@ def test_reconcile_gives_up_after_two_tries_and_ignores_non_errors(tmp_path):
     res = reconcile(q, _fetch({"p1": ("ERROR", "video rejected"), "p2": ("ERROR", "video rejected")}), holds, NOW)
     assert res["undelivered"] == [a.id, b.id] and res["requeued"] == [] and res["gave_up"]
     assert reconcile(q, _fetch({}), holds, NOW) == {"undelivered": [], "requeued": [], "gave_up": []}
+
+
+def test_a_video_that_is_live_without_its_thumbnail_is_never_posted_again():
+    from gme.reconcile import LIVE_ANYWAY
+    assert LIVE_ANYWAY.search("Your video was uploaded to YouTube successfully, but we could not set the thumbnail: custom thumbnails require")
+    assert LIVE_ANYWAY.search("We have uploaded your video but we could not set the thumbnail. Thumbnail size is too large.")
+    assert not LIVE_ANYWAY.search("The upload session expired before the video was uploaded, please post again")

@@ -25,11 +25,9 @@ def sentence(i, j):
 def script(**over):
     scenes = [{"name": f"Scene {i}", "set": "office", "music": "night",
                "lines": [{"text": sentence(i, j), "gap": 0.4} for j in range(3)]} for i in range(12)]
-    shorts = [{"name": f"Short {k}", "hook": "You have one minute.", "from_scene": k * 2 + 1, "from_phrase": "You open door",
-               "to_scene": k * 2 + 1, "to_phrase": f"door {'alpha charlie echo golf india'.split()[k]} charlie and your hands"} for k in range(5)]
     return {"title": "The Last Locksmith", "genre": "heist comedy", "logline": "You open a door.", "ending": "All is well.", "thread": "A key.",
             "new_characters": [{"id": "ida", "name": "Ida", "role": "a locksmith", "colour": "#7a2f5a", "accessories": ["bob", "glasses"]}],
-            "scenes": scenes, "shorts": shorts, **over}
+            "scenes": scenes, **over}
 
 
 class FakeModel:
@@ -42,6 +40,8 @@ class FakeModel:
 
 
 OK = {"safe": True, "follows_second_person": True, "makes_sense": True, "problems": []}
+HOOKED = 6                              # how many parts the test script makes
+HOOKS = {"hooks": ["You have one minute."] * HOOKED}
 
 
 def raw_stage(ep):
@@ -62,9 +62,8 @@ def test_a_good_script_passes_and_bad_ones_are_named():
     assert sw.check_script(script(), SERIES) == []
     s = script()
     s["scenes"][0]["lines"][0]["text"] = "Kaos has 3 keys. #keys"
-    s["shorts"][0]["to_phrase"] = "never said"
     bad = " ".join(sw.check_script(s, SERIES))
-    for part in ("names Kaos", "numerals", "hashtags", "'never said' is not in scene 1"):
+    for part in ("names Kaos", "numerals", "hashtags"):
         assert part in bad
     assert any("title must be new" in b for b in sw.check_script(script(title="The Night Shift President"), SERIES))
 
@@ -81,17 +80,22 @@ def test_writer_sends_problems_back_and_the_judge_can_refuse():
         sw.write_script(FakeModel(*[x for _ in range(3) for x in (script(), unsafe)]), SERIES, "heist comedy", sw.load_characters(), pilot)
 
 
-def test_bad_clips_are_chosen_again_without_rewriting_the_story():
-    s = script(); s["shorts"] = [{**x, "to_phrase": "never said"} for x in s["shorts"]]
-    m = FakeModel(s, {"shorts": script()["shorts"]}, OK)
-    got = sw.write_script(m, SERIES, "x", sw.load_characters(), {"scenes": []})
-    assert len(got["shorts"]) == 5 and m.asked[1][0] == sw.SHORTS_SYSTEM
+def test_parts_get_hooks_once_and_fall_back_to_the_title(tmp_path):
+    ep = sw.to_episode(script(), "ep002")
+    plan = story.timeline(ep, story.narrate(ep, tmp_path / "cache", dry=True))
+    assert sw.add_parts(FakeModel(HOOKS, OK), ep, plan, tmp_path) == []
+    saved = json.loads((tmp_path / "episode.json").read_text())["shorts"]
+    assert [s["id"] for s in saved] == [f"sh{k}" for k in range(1, HOOKED + 1)] and saved[0]["hook"] == "You have one minute."
+    assert sw.add_parts(FakeModel(), ep, plan, tmp_path) == []                # a resumed run pays for nothing twice
+    for answers in ((HOOKS, {**OK, "safe": False}), ({"hooks": ["only one"]},)):
+        ep.pop("shorts")
+        assert "title instead" in sw.add_parts(FakeModel(*answers), ep, plan, tmp_path)[0]
+        assert len(ep["shorts"]) == HOOKED and not any(s["hook"] for s in ep["shorts"])
 
 
 def test_staging_keeps_only_what_the_library_can_do():
     ep = sw.to_episode(script(), "ep002")
     assert [s["id"] for s in ep["scenes"]] == [f"s{i:02d}" for i in range(1, 15)]
-    assert ep["shorts"][1]["from"][0] == "s04"                    # script scene 3, after the title card
     doc, notes = sw.stage_episode(FakeModel(raw_stage(ep)), ep, sw.load_characters(), SERIES)
     sc = doc["scenes"]["s01"]
     assert [c["who"] for c in sc["cast"]] == ["kaos", "ida"] and sc["cast"][1]["x"] - sc["cast"][0]["x"] >= 32
@@ -130,7 +134,8 @@ def env(tmp_path, monkeypatch):
     e = SimpleNamespace(home=tmp_path, models=MODELS, guard=BudgetGuard(Policy(20, 1.5, {}, 10)), queue=Queue(str(tmp_path / "q.db")),
                         apps=load_all(ROOT / "configs/apps"), publisher=SimpleNamespace(connected=lambda p: True),
                         bot=SimpleNamespace(send=said.append), said=said)
-    monkeypatch.setattr(story, "write_plan", lambda ep, wd, dry=False: {})
+    monkeypatch.setattr(story, "write_plan", lambda ep, wd, dry=False: (wd / "plan.json").write_text(
+        json.dumps(story.timeline(ep, story.narrate(ep, tmp_path / "cache", dry=True)))))
 
     def render(ep_dir, jobs=8, check=None):
         ep = story.load_episode(ep_dir); wd = story.work_dir(ep); f = wd / f"{ep['id']}-{ep['slug']}.mp4"; f.write_bytes(b"x")
@@ -142,13 +147,15 @@ def env(tmp_path, monkeypatch):
             f = wd / f"{ep['id']}-{sh['id']}-x.mp4"; f.write_bytes(b"x"); story.State(wd / "state.json").done(f"short:{sh['id']}", file=str(f))
     monkeypatch.setattr(story, "render_episode", render)
     monkeypatch.setattr(story, "render_shorts", shorts)
+    monkeypatch.setattr(story, "thumbnail", lambda ep_dir, pick=None: (_ for _ in ()).throw(story.StoryError("no picture")))
     return e
 
 
 def test_auto_makes_and_schedules_an_episode_then_moves_on(env):
     ep = sw.to_episode(script(), "ep002")
-    out = story_auto.run(env, now=NOW, model=FakeModel(script(), OK, raw_stage(ep)))
-    assert "failed" not in out and out["release"] == ["2026-12-18T19:00:00+00:00"] and len(out["added"]) == 1 + 5 * 5
+    out = story_auto.run(env, now=NOW, model=FakeModel(script(), OK, raw_stage(ep), HOOKS, OK))
+    assert "failed" not in out and out["release"] == ["2026-12-18T19:00:00+00:00"] and len(out["added"]) == 1 + HOOKED * 5
+    assert any("no thumbnail" in n for n in out["notes"])                    # and the episode still goes out
     series = story_auto.load_series()
     assert series["episodes"][-1]["id"] == "ep002" and "ida" in series["characters"] and "in_progress" not in series
     assert "The Last Locksmith" in env.said[0]
@@ -157,20 +164,20 @@ def test_auto_makes_and_schedules_an_episode_then_moves_on(env):
     assert story_auto.next_genre(series) == "survival thriller"
     s3 = script(title="The Other Door"); s3["new_characters"] = []
     assert "already has its episode" in story_auto.run(env, now=NOW, model=FakeModel())["skipped"]
-    out = story_auto.run(env, now=NOW, model=FakeModel(s3, OK, raw_stage(ep)), ahead=False)
+    out = story_auto.run(env, now=NOW, model=FakeModel(s3, OK, raw_stage(ep), HOOKS, OK), ahead=False)
     assert out["episode"] == "ep003" and out["release"] == ["2026-12-22T19:00:00+00:00"]
 
 
 def test_a_failed_run_posts_nothing_resumes_and_is_set_aside_after_three(env, monkeypatch):
     ep = sw.to_episode(script(), "ep002")
     monkeypatch.setattr(story, "render_episode", lambda *a, **k: (_ for _ in ()).throw(story.StoryError("QA failed: blank")))
-    first = story_auto.run(env, now=NOW, model=FakeModel(script(), OK, raw_stage(ep)))
+    first = story_auto.run(env, now=NOW, model=FakeModel(script(), OK, raw_stage(ep), HOOKS, OK))
     assert first["stage"] == "render" and "QA failed" in first["failed"]
     for _ in range(2):
         assert story_auto.run(env, now=NOW, model=FakeModel())["episode"] == "ep002"      # no second script or staging is paid for
     assert env.queue.db.execute("SELECT COUNT(*) FROM posts").fetchone()[0] == 0
     assert "set aside" in env.said[-1]
-    assert story_auto.run(env, now=NOW, model=FakeModel(script(), OK, raw_stage(ep)))["episode"] == "ep003"
+    assert story_auto.run(env, now=NOW, model=FakeModel(script(), OK, raw_stage(ep), HOOKS, OK))["episode"] == "ep003"
 
 
 def test_paused_engine_makes_nothing(env):

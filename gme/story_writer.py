@@ -14,13 +14,12 @@ from datetime import date
 from pathlib import Path
 
 from .budget import BudgetGuard, Ledger
-from .story import ROOT, StoryError, _estimate, find_phrase
+from .story import ROOT, StoryError, _estimate, find_phrase, part_text, parts
 
 APP = "kaoticchainz"
 NOTICE = "A Kaotic Chainz story. Every country, person and event in it is fictional."
 WORDS = (950, 1300)
 MAX_CHARS = 7_600                       # about 3,200 ElevenLabs credits; two episodes a week fit the plan
-SHORT_S = (20.0, 75.0)
 SETS = {"city_night": "rainy harbour city street at night", "city_day": "city street, blue sky", "palace": "presidential palace gates at night",
         "war_room": "control room with big screens and a table", "office": "wood-panelled office, desk, window", "kitchen": "steel kitchen at night",
         "studio": "TV studio, ON AIR screen, camera", "sea": "deck of a small fishing boat at night", "hillside": "dark hillside above the city, rain",
@@ -60,12 +59,12 @@ def one_of(*v) -> dict:
     return {"type": "string", "enum": list(v)}
 
 
-SHORT = obj(name=S, hook=S, from_scene=N, from_phrase=S, to_scene=N, to_phrase=S)
 SCRIPT_SCHEMA = obj(
     title=S, genre=S, logline=S, ending=S, thread=S,
     new_characters=arr(obj(id=S, name=S, role=S, colour=S, accessories=arr(one_of(*ACC)))),
-    scenes=arr(obj(name=S, set=one_of(*SETS), music=one_of(*STORY_MOODS), lines=arr(obj(text=S, gap=N)))),
-    shorts=arr(SHORT))
+    scenes=arr(obj(name=S, set=one_of(*SETS), music=one_of(*STORY_MOODS), lines=arr(obj(text=S, gap=N)))))
+HOOKS_SCHEMA = obj(hooks=arr(S))
+PICK_SCHEMA = obj(frame=N)
 
 STAGE_SCHEMA = obj(scenes=arr(obj(
     scene=S, rain={"type": "boolean"},
@@ -151,7 +150,7 @@ What the animation can show
 Format
 - eleven to fifteen scenes, 1000 to 1200 words in total, at most 7400 characters. Two to six lines per scene; a line is one to three sentences. gap is the silence after the line in seconds (0.2 to 0.9; longer before a reveal).
 - new_characters: at most two, only if recurring characters do not fit. id is a short lowercase word, colour a mid-tone hex body colour that is not near black. Give one or two accessories that set them apart.
-- shorts: exactly five. Each is one continuous stretch of the episode, 75 to 150 spoken words, inside one scene or across two neighbouring scenes, that makes sense on its own and ends on a punch or a cliffhanger. from_scene and to_scene are scene numbers counting from 1. from_phrase and to_phrase are three to six consecutive words copied exactly from the narration of that scene. hook is at most twelve words, shown as text above the video. Shorts must not overlap.
+- The finished episode is also posted in order as about seven one-minute parts. Keep a question open at the end of every scene, so each part makes people want the next.
 - ending: two sentences on where everyone ends up. thread: the planted thread."""
 
 
@@ -172,21 +171,6 @@ def words_of(scene: dict) -> list:
     out = []
     for ln in scene["lines"]:
         out += _estimate(ln["text"])["words"]
-    return out
-
-
-def _seconds(scenes: list[dict]) -> list[list]:
-    """Estimated word times on one clock across all scenes: [[ [word, start, end], ...] per scene]."""
-    t, out = 0.0, []
-    for sc in scenes:
-        t += 0.5
-        ws = []
-        for ln in sc["lines"]:
-            e = _estimate(ln["text"])
-            ws += [[w, t + a, t + b] for w, a, b in e["words"]]
-            t += e["duration"] + float(ln["gap"])
-        out.append(ws)
-        t += 0.6
     return out
 
 
@@ -223,33 +207,7 @@ def check_script(sc: dict, series: dict) -> list[str]:
             bad.append(f"character {c['id']} would look like somebody else in the series: choose a different combination of accessories")
         if not re.fullmatch(r"#[0-9a-fA-F]{6}", c["colour"]):
             bad.append(f"character {c['id']}: colour must be a hex colour")
-    return bad + check_shorts(sc)[1]
-
-
-def check_shorts(sc: dict) -> tuple[list[dict], list[str]]:
-    """(the shorts that work, what is wrong with the rest)."""
-    clock, good, bad, used = _seconds(sc["scenes"]), [], [], []
-    for sh in sc["shorts"]:
-        a, b = int(sh["from_scene"]) - 1, int(sh["to_scene"]) - 1
-        name = f"short '{sh['name']}'"
-        if not (0 <= a <= b < len(clock) and b - a <= 1):
-            bad.append(f"{name}: scene numbers must be one scene or two neighbouring scenes")
-            continue
-        p, q = find_phrase(clock[a], sh["from_phrase"]), find_phrase(clock[b], sh["to_phrase"])
-        if not p or not q:
-            bad.append(f"{name}: '{sh['from_phrase'] if not p else sh['to_phrase']}' is not in scene {(a if not p else b) + 1}")
-            continue
-        sec = q[1] - p[0]
-        if not SHORT_S[0] <= sec <= SHORT_S[1]:
-            bad.append(f"{name} would last about {sec:.0f} seconds; aim for 30 to 55")
-        elif len(sh["hook"].split()) > 14:
-            bad.append(f"{name}: hook is too long")
-        elif any(p[0] < y and q[1] > x for x, y in used):
-            bad.append(f"{name} overlaps another short")
-        else:
-            used.append((p[0], q[1]))
-            good.append(sh)
-    return good, bad
+    return bad
 
 
 JUDGE_SYSTEM = """You are the last check before a fictional animated story is published without a human reading it. Be strict about safety and honest about sense; do not comment on style.
@@ -259,27 +217,15 @@ makes_sense is false only if the plot has a break a viewer would notice: an unex
 List each concrete problem in one sentence, quoting the words concerned. Leave problems empty when all three are true."""
 
 
-SHORTS_SYSTEM = """Choose exactly five short clips from this narrated episode. Each is one continuous stretch of 75 to 150 spoken words (count them), inside one scene or across two neighbouring scenes, that makes sense on its own and ends on a punch or a cliffhanger. Clips must not overlap. from_scene and to_scene are the scene numbers given. from_phrase and to_phrase are three to six consecutive words copied exactly from those scenes: the first and last words of the clip. hook is at most twelve words, shown as text above the video."""
-
-
 def write_script(model: Model, series: dict, genre: str, characters: dict, pilot: dict, learned: str = "") -> dict:
     base, note, why = script_prompt(series, genre, characters, pilot, learned), "", []
     for attempt in range(3):
         sc = model.ask(SCRIPT_SYSTEM, base + note, SCRIPT_SCHEMA, est=0.15)
         why = check_script(sc, series)
-        hard = [w for w in why if not w.startswith("short ")]
-        if not hard and len(check_shorts(sc)[0]) < 4:         # the story is fine: choose the clips again, not the whole script
-            fix = model.ask(SHORTS_SYSTEM, json.dumps({"problems_with_the_last_choice": why, "scenes": [
-                {"scene": i, "narration": " ".join(ln["text"] for ln in s["lines"])} for i, s in enumerate(sc["scenes"], 1)]},
-                ensure_ascii=False), obj(shorts=arr(SHORT)), effort="low", est=0.05)
-            sc["shorts"] = fix["shorts"]
-            why = check_shorts(sc)[1]
-        if not hard and len(check_shorts(sc)[0]) >= 4:        # four working shorts are enough; the rest are dropped
+        if not why:
             v = model.ask(JUDGE_SYSTEM, json.dumps({"title": sc["title"], "logline": sc["logline"],
-                          "narration": [" ".join(ln["text"] for ln in s["lines"]) for s in sc["scenes"]],
-                          "hooks": [s["hook"] for s in sc["shorts"]]}, ensure_ascii=False), JUDGE_SCHEMA, judge=True)
+                          "narration": [" ".join(ln["text"] for ln in s["lines"]) for s in sc["scenes"]]}, ensure_ascii=False), JUDGE_SCHEMA, judge=True)
             if v["safe"] and v["follows_second_person"] and (v["makes_sense"] or attempt):
-                sc["shorts"] = check_shorts(sc)[0]
                 return sc
             why = v["problems"] or ["an independent reader rejected it"]
         print(f"script draft {attempt + 1} sent back: " + "; ".join(why[:6]), flush=True)
@@ -298,14 +244,11 @@ def to_episode(sc: dict, ep_id: str) -> dict:
         if i == 0:
             scenes.append({"id": "s02", "name": "Title", "music": "sting", "lead": 0.0, "tail": 0.0, "min": 5.0, "lines": []})
     scenes.append({"id": f"s{len(scenes) + 1:02d}", "name": "End card", "music": "outro_tail", "lead": 0.0, "tail": 0.0, "min": 7.0, "lines": []})
-    shorts = [{"id": f"sh{k}", "name": sh["name"], "from": [sid(int(sh["from_scene"]) - 1), sh["from_phrase"]],
-               "to": [sid(int(sh["to_scene"]) - 1), sh["to_phrase"]], "hook": sh["hook"].strip(), "tail": 1.2}
-              for k, sh in enumerate(sc["shorts"], 1)]
     return {"id": ep_id, "slug": re.sub(r"[^a-z0-9]+", "-", sc["title"].lower()).strip("-")[:48], "title": sc["title"].strip(),
             "logline": sc["logline"].strip(), "genres": [sc["genre"]], "fiction_notice": NOTICE, "lead": "kaos", "ending": sc["ending"],
             "thread": sc["thread"], "new_characters": {c["id"]: {"name": c["name"], "role": c["role"], "col": c["colour"], "acc": c["accessories"][:3], "acc_col": HAIR[sum(map(ord, c["id"])) % len(HAIR)]}
                                                        for c in sc["new_characters"]},
-            "voice": {"stability": 0.42, "similarity_boost": 0.8}, "scenes": scenes, "shorts": shorts}
+            "voice": {"stability": 0.42, "similarity_boost": 0.8}, "scenes": scenes}
 
 
 # ---------------------------------------------------------------- staging
@@ -492,7 +435,54 @@ def save_staging(doc: dict, ep_dir: Path) -> None:
     (ep_dir / "scenes.js").write_text("// generated from staging.json\nDIRECTOR.stage(" + json.dumps(doc, ensure_ascii=False) + ");\n")
 
 
+# ---------------------------------------------------------------- the story in parts
+
+HOOKS_SYSTEM = """A narrated episode is posted on short-video platforms in order, as numbered parts. For each part write one line of at most ten words, shown above the video for its first three seconds. Somebody may meet the story at any part, so the line says where things stand and why to keep watching. Second person, present tense, plain words, full sentences. Never give away what happens in that part or later ones. No part numbers, hashtags, emoji or links. Return one line per part, in order."""
+
+
+def add_parts(model: Model, ep: dict, plan: dict, ep_dir: Path) -> list[str]:
+    """Split the episode into numbered parts and save them in episode.json. A part without a good hook shows the title:
+    a missing hook never stops an episode. Returns notes."""
+    cut, notes = [{"id": f"sh{p['part']}", **p} for p in parts(plan)], []
+    old = ep.get("shorts") or []
+    if [{k: v for k, v in sh.items() if k != "hook"} for sh in old] == cut:
+        return notes                                      # a resumed run: already split and paid for
+    said = [part_text(plan, p) for p in cut]
+    hooks = [""] * len(cut)
+    try:
+        got = [h.strip() for h in model.ask(HOOKS_SYSTEM, json.dumps({"title": ep["title"], "logline": ep["logline"], "parts": said},
+                                            ensure_ascii=False), HOOKS_SCHEMA, effort="low", est=0.05)["hooks"]]
+        if len(got) != len(cut):
+            raise StoryError(f"{len(got)} hooks for {len(cut)} parts")
+        v = model.ask(JUDGE_SYSTEM, json.dumps({"title": ep["title"], "logline": ep["logline"], "narration": said, "hooks": got},
+                                               ensure_ascii=False), JUDGE_SCHEMA, judge=True)
+        if not v["safe"]:
+            raise StoryError("; ".join(v["problems"]) or "the judge refused them")
+        hooks = [h if 0 < len(h.split()) <= 14 and not re.search(r"https?://|#\w", h) else "" for h in got]
+    except Exception as e:
+        notes.append(f"parts carry the title instead of hooks: {e}"[:300])
+    ep["shorts"] = [{**p, "hook": h} for p, h in zip(cut, hooks)]
+    p = Path(ep_dir) / "episode.json"
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps({k: v for k, v in ep.items() if k != "_dir"}, indent=1, ensure_ascii=False))
+    tmp.replace(p)
+    return notes
+
+
 # ---------------------------------------------------------------- looking at the result
+
+PICK_SYSTEM = """Choose the still that makes the best YouTube thumbnail for this animated story. It is shown small, with the title on the left; the picture is moved right by a quarter, so its right quarter is cut off. Prefer one or two large characters in the middle of the frame, a clear strong expression and something at stake in the picture. Avoid empty rooms, tiny figures, and heads cut off by the edge. Frames are numbered from 1, left to right, then top to bottom."""
+
+
+def pick_frame(model: Model, ep: dict):
+    def pick(sheet: Path, n: int) -> int:
+        import base64
+        k = int(model.ask(PICK_SYSTEM, [
+            {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": base64.standard_b64encode(sheet.read_bytes()).decode()}},
+            {"type": "text", "text": f"{n} frames. Title: {ep['title']}. {ep['logline']}"}], PICK_SCHEMA, effort="low", est=0.03)["frame"])
+        return k if 1 <= k <= n else 1
+    return pick
+
 
 LOOK_SYSTEM = """You check still frames of a stick-figure animation before it is published. Characters are simple stick people with round heads; plain shapes, dark night scenes, off-centre framing and empty space are normal style. Each frame is labelled with its scene id.
 Mark a scene broken only for a fault any viewer would notice: no character visible although the narration is about people on screen, a head cut off or fully covered, two characters drawn inside each other, a character floating or with limbs pulled far out of shape, text running off the screen, or an almost entirely blank frame. Return every scene id you were shown."""

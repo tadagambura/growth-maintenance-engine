@@ -10,7 +10,8 @@ from gme.story_publish import LONDON, StoryPublishError, next_release, queue_epi
 
 ROOT = Path(__file__).resolve().parent.parent
 APPS = load_all(ROOT / "configs/apps")
-EP = load_episode(ROOT / "story/episodes/ep001-night-shift-president")
+EP = {**load_episode(ROOT / "story/episodes/ep001-night-shift-president"),
+      "shorts": [{"id": f"sh{k}", "part": k, "of": 7, "hook": "You have one pen."} for k in range(1, 8)]}
 NOW = datetime(2026, 12, 15, 0, 30, tzinfo=timezone.utc)        # Tuesday, just after midnight
 
 
@@ -43,7 +44,7 @@ def test_episode_goes_to_youtube_and_shorts_to_every_short_platform(tmp_path):
     assert [r[0] for r in eps] == ["youtube"]
     platforms = {r[0] for r in rows}
     assert platforms == {"youtube", "instagram", "facebook", "threads", "bluesky"}      # no TikTok, X, Pinterest
-    assert len(rows) == 1 + 5 * 5
+    assert len(rows) == 1 + 7 * 5
     release = datetime.fromisoformat(eps[0][2])
     assert all(datetime.fromisoformat(r[2]) > release for r in rows if r not in eps)
 
@@ -52,12 +53,12 @@ def test_queueing_twice_adds_nothing_and_next_episode_takes_later_slots(tmp_path
     q = Queue()
     queue_episode(EP, files(tmp_path), q, APPS, lambda p: True, NOW)
     again = queue_episode(EP, files(tmp_path), q, APPS, lambda p: True, NOW)
-    assert again["added"] == [] and len(again["already_queued"]) == 26
+    assert again["added"] == [] and len(again["already_queued"]) == 36
     ep2 = {**EP, "id": "ep002"}
     queue_episode(ep2, files(tmp_path, "ep002"), q, APPS, lambda p: True, NOW, release=next_release(NOW))
     slots = [r[0] for r in q.db.execute("SELECT scheduled_for FROM posts WHERE platform='instagram'").fetchall()]
     halves = {(datetime.fromisoformat(s).astimezone(LONDON).date(), datetime.fromisoformat(s).astimezone(LONDON).hour < 16) for s in slots}
-    assert len(halves) == 10                                         # ten shorts, ten different slots
+    assert len(halves) == 14                                         # fourteen parts, fourteen different slots
 
 
 def test_unconnected_platforms_are_skipped(tmp_path):
@@ -94,3 +95,38 @@ def test_an_ordinary_publishing_failure_is_reported(tmp_path):
             raise TimeoutError("upload timed out")
     out = publish_due(q, Down(), APPS, now, alert=said.append)
     assert len(out["failed"]) == 1 and "Night Shift President" in said[0] and "timed out" in said[0]
+
+
+def test_parts_go_out_in_order_from_release_evening_and_stories_never_mix(tmp_path):
+    q = Queue()
+    queue_episode(EP, files(tmp_path), q, APPS, lambda p: True, NOW)
+    queue_episode({**EP, "id": "ep002"}, files(tmp_path, "ep002"), q, APPS, lambda p: True, NOW, release=datetime(2026, 12, 18, 19, 0, tzinfo=timezone.utc))
+    for platform in ("youtube", "instagram", "bluesky"):
+        rows = q.db.execute("SELECT media, scheduled_for FROM posts WHERE platform = ? AND media GLOB '*-sh[0-9]*' ORDER BY scheduled_for", (platform,)).fetchall()
+        assert [Path(r[0]).name[:9] for r in rows] == [f"ep00{e}-sh{k}" for e in (1, 2) for k in range(1, 8)]
+    assert rows[0][1].startswith("2026-12-15T20:3") and rows[7][1].startswith("2026-12-19T12:3")
+
+
+def test_unsent_shorts_can_be_replaced_without_touching_sent_ones(tmp_path):
+    from gme.story_publish import withdraw_unsent_shorts
+    q, f = Queue(), files(tmp_path)
+    queue_episode(EP, f, q, APPS, lambda p: True, NOW)
+    sent = q.db.execute("SELECT id FROM posts WHERE media LIKE '%-sh1-%' AND platform = 'youtube'").fetchone()[0]
+    q.mark_published(sent, "x", NOW)
+    assert withdraw_unsent_shorts(q, "ep001", set(), NOW) == 34
+    assert q.get(sent).status == "published"
+    assert q.db.execute("SELECT COUNT(*) FROM posts WHERE status = 'approved'").fetchone()[0] == 1       # the episode itself
+    out = queue_episode(EP, f, q, APPS, lambda p: True, NOW, release=datetime(2026, 12, 25, 19, 0, tzinfo=timezone.utc))
+    assert len(out["added"]) == 34 and out["release"][0].startswith("2026-12-15T19:")      # the episode keeps its time
+
+
+def test_every_caption_says_which_part_it_is(tmp_path):
+    from gme import qa
+    from gme.story_publish import SHORT_PLATFORMS, short_text
+    long = "You have four minutes on live television to stop a coup tonight before everyone else finds out about it"
+    for sh in (EP["shorts"][0], EP["shorts"][6], {**EP["shorts"][2], "hook": ""}, {**EP["shorts"][2], "hook": long}):
+        for platform in SHORT_PLATFORMS:
+            t = short_text(EP, sh, platform)
+            assert t.startswith(f"The Night Shift President, part {sh['part']} of 7") and len(t.splitlines()[0]) <= 95
+            assert qa.check(t, platform, APPS["kaoticchainz"]) == []
+    assert "Part 2 is up next" in short_text(EP, EP["shorts"][0], "threads") and "up next" not in short_text(EP, EP["shorts"][6], "threads")

@@ -118,17 +118,5 @@
       {"text": "And that, it turns out, was the whole job."}
     ]},
     {"id": "s17", "name": "End card", "music": "outro_tail", "lead": 0.0, "tail": 0.0, "min": 7.0, "lines": []}
-  ],
-  "shorts": [
-    {"id": "sh1", "name": "The Doorstep Clause", "from": ["s04", "nobody in this room"], "to": ["s05", "getting cold"],
-     "hook": "You walked in with a pizza. You walked out running the country.", "tail": 1.2},
-    {"id": "sh2", "name": "Order Seven", "from": ["s06", "Then a man steps"], "to": ["s07", "understands"],
-     "hook": "A general hands you a war. You have one pen.", "tail": 1.2},
-    {"id": "sh3", "name": "The chase", "from": ["s10", "The main roads"], "to": ["s10", "does not fit"],
-     "hook": "Only a delivery rider knows this shortcut.", "tail": 1.4},
-    {"id": "sh4", "name": "Turn your lights on", "from": ["s12", "You don't have a speech"], "to": ["s13", "giving orders to nobody"],
-     "hook": "You have four minutes on live TV to stop a coup.", "tail": 1.2},
-    {"id": "sh5", "name": "The tip", "from": ["s15", "She asks what"], "to": ["s16", "the whole job"],
-     "hook": "You were president for one night. Then you sent the bill.", "tail": 1.4}
   ]
 }

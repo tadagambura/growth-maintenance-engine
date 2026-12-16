@@ -3,13 +3,13 @@
 **Goal:** outreach. Grow KC's audience with entertaining stories, made and published by the growth engine with no human in the loop. The owner gets reports and can stop everything with `gme pause`.
 
 ## Decisions (owner, 14–15 Dec 2026)
-- **Cadence:** 2 long-form episodes a week, and 5 shorts from each episode.
+- **Cadence:** 2 long-form episodes a week. Each whole story is also posted in order as 4 to 7 numbered parts of about a minute (owner, 16 Dec 2026: the first clips started mid-story and confused people).
 - **Platforms:**
   - Episodes: YouTube, **public**.
   - Shorts: YouTube Shorts, Instagram Reels, Facebook Reels, Threads and Bluesky.
   - TikTok is on hold. X and Pinterest are dropped.
 - **Lead:** Kaos in every episode. Recurring cast from `story/characters.json`.
-- **Shorts:** cut from the landscape master and letterboxed to 9:16. No vertical re-render.
+- **Parts (shorts):** back to back, part 1 starts at the very beginning, nothing is skipped. "Part 2 of 7" is on the video and first in the caption. Cut from the landscape master and letterboxed to 9:16. No vertical re-render.
 - **Look:** `story/STYLE.md` is the standard.
 
 ## Budget
@@ -31,23 +31,23 @@ No upgrade is needed. The local guard now records credits actually charged, and 
 |---|---|---|
 | Mon and Thu, 08:00 (again at 20:00 if the first run stopped) | `gme-story.timer` | `gme story auto`: makes and queues the next episode. Skips if the next Tuesday or Friday slot already has one |
 | Tue and Fri, 19:00 | `gme-publish.timer` | The episode goes public on YouTube |
-| Daily, 12:30 and 20:30 | `gme-publish.timer` | One short per slot on YouTube, Instagram, Facebook, Threads and Bluesky |
+| Daily, 12:30 and 20:30 | `gme-publish.timer` | One part per slot, in order, starting 20:30 on release day, on YouTube, Instagram, Facebook, Threads and Bluesky |
 | Sun, 18:00 | `gme-story-report.timer` | `gme story report`: Telegram summary of what was posted, failed, is coming up, and AI spend |
 
 `gme story auto` (`gme/story_auto.py`, `gme/story_writer.py`):
-1. **Script.** Reads the series bible (`$GME_HOME/story/series.json`, seeded from `story/series.json`: world, cast, past episodes, open threads) and takes the least recently used genre. Code checks length, second person, no numerals, new title, distinct-looking new characters, and that each short's phrases exist and last 20 to 75 s. A draft that fails goes back with the reasons, at most twice.
+1. **Script.** Reads the series bible (`$GME_HOME/story/series.json`, seeded from `story/series.json`: world, cast, past episodes, open threads) and takes the least recently used genre. Code checks length, second person, no numerals, new title, and distinct-looking new characters. A draft that fails goes back with the reasons, at most twice.
 2. **Judge.** A second model checks safety (nothing real, nothing explicit, not mistakable for news, not a retelling), second person and sense. Unsafe never passes.
 3. **Staging.** The model picks from a fixed library: 14 sets (`sets.js`), 22 actions, 9 camera moves, 4 effects and the sound list. `compile_scene` drops anything the library cannot do. `director.js` turns the result into animation and adds cuts to any shot longer than 9 s.
 4. **Narrate, render, look.** The picture is rendered once (about 15 minutes on the N95), then a vision check looks at two frames of every scene. Broken scenes are restaged simply and only those re-render; too many broken scenes stop the run.
-5. **Mix, QA, shorts, text checks, queue.** All or nothing: no post is queued unless everything passed.
+5. **Mix, QA, parts, thumbnail, text checks, queue.** Code cuts the parts in the silences between lines, at scene changes where possible (`story.parts`); the model writes one hook line per part and the judge checks them. The thumbnail is the still the model picks, with the title. A missing hook or thumbnail does not stop an episode. Otherwise all or nothing: no post is queued unless everything passed.
 
 A run that stops resumes at the stage it reached. After three failed runs an episode is set aside and the next run starts a new one. Generated episodes live in `$GME_HOME/story/episodes/`.
 
-**Stop everything:** `gme pause`. **Make one by hand:** `gme story auto [--no-queue]`.
+**Stop everything:** `gme pause`. **Make one by hand:** `gme story auto [--no-queue]`. **Swap an episode's unsent parts:** `gme story shorts <dir>`, then `gme story queue <dir> --replace`.
 
 ## Outreach levers built in
-- Every short opens on a hook card in the first 3 s and ends with "Full story on the channel".
-- Episode titles are written for search and click-through, and YouTube picks the thumbnail for now (see "Not built yet").
+- Every short opens on a hook card in the first 3 s and ends by naming the next part.
+- Episode titles are written for search and click-through, and each has its own thumbnail (channel verified 16 Dec 2026).
 - Series continuity: each episode ends on a thread for the next one. Playlists by series.
 - Weekly learning: the hooks, premises and lengths that retain best are weighted up in the next premise and script prompts.
 
@@ -61,5 +61,5 @@ A run that stops resumes at the stage it reached. After three failed runs an epi
 `gme metrics show` ranks videos against the normal video of the same kind on the same platform. Once at least 5 story shorts are 3 days old, the same ranking goes to the writer as a hint.
 
 ## Not built yet
-- Custom YouTube thumbnails and playlists. Thumbnails need a phone-verified channel, and ours is not verified yet (checked 15 Dec 2026: `longUploadsStatus` is `eligible`, not `allowed`). Until it is, YouTube refuses the thumbnail and Postiz marks the post with an error, though the video still goes live. The owner verifies at youtube.com/verify.
+- Playlists.
 - Rig v2 toward `STYLE.md` (tapered limbs, blended expressions, blinking).

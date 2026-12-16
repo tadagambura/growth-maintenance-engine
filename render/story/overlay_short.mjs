@@ -2,7 +2,7 @@
 // Burn the hook card, word captions and end strip into a letterboxed short: the landscape episode sits in the
 // middle of a 1080x1920 frame (rows 656-1264); the hook and end card use the black band above, captions the band below.
 //   node render/story/overlay_short.mjs --in cut.mp4 --overlay sh1.overlay.json --out cut.ov.mp4
-// overlay.json: {hook, captions:[{text,start,end,emphasis}], dur, title}
+// overlay.json: {hook, captions:[{text,start,end,emphasis}], dur, title, part, of}
 // Text is kept inside the area every vertical platform leaves clear (top 12% and bottom 22% hold their UI,
 // the right edge holds the like/share column), so one file serves Shorts, TikTok, Reels and Facebook Reels.
 import { spawnSync } from "node:child_process";
@@ -46,7 +46,7 @@ for (const st of states) {
   const key = JSON.stringify([st.hook, st.end, st.cap]);
   let file = cache.get(key);
   if (!file) {
-    const data = await page.evaluate(({ st, hook, title, W, H }) => {
+    const data = await page.evaluate(({ st, hook, title, part, of, W, H }) => {
       const c = document.getElementById("c"), g = c.getContext("2d"); g.clearRect(0, 0, W, H);
       const F = '"Bagel Fat One"', SAFE_R = W * 0.86, MID = W * 0.47;
       const wrap = (text, size, maxW) => { g.font = `${size}px ${F}`; const out = []; let line = "";
@@ -54,10 +54,16 @@ for (const st of states) {
       // brand tag, always on (top-left, under the platform header)
       g.font = `34px ${F}`; g.fillStyle = "rgba(20,20,20,0.75)"; g.beginPath(); g.roundRect(48, 240, g.measureText("KAOTIC CHAINZ").width + 40, 58, 29); g.fill();
       g.fillStyle = "#c6f432"; g.fillText("KAOTIC CHAINZ", 68, 282);
+      // which part this is, always on, so nobody takes the middle for the beginning
+      const tag = `PART ${part} OF ${of}`, tw = g.measureText(tag).width + 40, tx = SAFE_R - tw;
+      g.fillStyle = "#c6f432"; g.beginPath(); g.roundRect(tx, 240, tw, 58, 29); g.fill();
+      g.fillStyle = "#141414"; g.fillText(tag, tx + 20, 282);
       if (st.hook) {   // the hook: a tomato card in the top band
-        const lines = wrap(hook, 64, SAFE_R - 140); const h = lines.length * 78 + 66, y = 620 - (lines.length * 78 + 66);
+        let size = 64, lines = wrap(hook, size, SAFE_R - 140);
+        while (lines.length > 3 && size > 40) lines = wrap(hook, size -= 4, SAFE_R - 140);      // stay under the part number
+        const step = size + 14, h = lines.length * step + 66, y = 620 - h;
         g.fillStyle = "#ff4d2e"; g.strokeStyle = "#141414"; g.lineWidth = 8; g.beginPath(); g.roundRect(60, y, SAFE_R - 60, h, 36); g.fill(); g.stroke();
-        g.fillStyle = "#fff3dc"; g.textAlign = "center"; lines.forEach((l, i) => g.fillText(l, (60 + SAFE_R) / 2, y + 84 + i * 78)); g.textAlign = "left";
+        g.fillStyle = "#fff3dc"; g.textAlign = "center"; lines.forEach((l, i) => g.fillText(l, (60 + SAFE_R) / 2, y + size + 20 + i * step)); g.textAlign = "left";
       }
       if (st.cap) {    // captions: cream with ink outline, emphasis in lime
         const size = 76, em = new Set(st.cap.emphasis.map(Number));
@@ -68,13 +74,14 @@ for (const st of states) {
             g.strokeStyle = "#141414"; g.lineWidth = 16; g.strokeText(w, x, y); g.fillStyle = em.has(idx) ? "#c6f432" : "#fff3dc"; g.fillText(w, x, y); x += ww; }
         });
       }
-      if (st.end) {    // end strip: where the full story lives
+      if (st.end) {    // end strip: what to watch next
+        const last = part === of, top = last ? "THE END" : "UP NEXT", big = last ? "Full story on YouTube" : `Part ${part + 1} of ${of}`;
         const y = 410; g.fillStyle = "rgba(20,20,20,0.88)"; g.beginPath(); g.roundRect(60, y, SAFE_R - 60, 210, 30); g.fill();
-        g.textAlign = "center"; g.fillStyle = "#c6f432"; g.font = `40px ${F}`; g.fillText("FULL STORY ON THE CHANNEL", (60 + SAFE_R) / 2, y + 74);
-        g.fillStyle = "#fff3dc"; g.font = `58px ${F}`; g.fillText(title, (60 + SAFE_R) / 2, y + 154); g.textAlign = "left";
+        g.textAlign = "center"; g.fillStyle = "#c6f432"; g.font = `40px ${F}`; g.fillText(top, (60 + SAFE_R) / 2, y + 74);
+        g.fillStyle = "#fff3dc"; g.font = `58px ${F}`; g.fillText(big, (60 + SAFE_R) / 2, y + 154); g.textAlign = "left";
       }
       return c.toDataURL("image/png").split(",")[1];
-    }, { st, hook: ov.hook, title: ov.title, W, H });
+    }, { st, hook: ov.hook || ov.title, title: ov.title, part: ov.part, of: ov.of, W, H });
     file = join(tmp, `o${cache.size}.png`); writeFileSync(file, Buffer.from(data, "base64")); cache.set(key, file);
   }
   list.push(`file '${file}'\nduration ${(st.b - st.a).toFixed(4)}`);
