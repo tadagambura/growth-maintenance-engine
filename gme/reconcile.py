@@ -21,6 +21,8 @@ from .queue import Queue, _iso
 
 MAX_ATTEMPTS = 2                      # the original post plus one re-queue, per video per platform
 Fetch = Callable[[list[str]], dict[str, tuple[str, str]]]      # postiz post ids -> {id: (state, error)}
+# YouTube took the video and refused only its thumbnail or title: the video is live, so sending it again would post it twice
+LIVE_ANYWAY = re.compile(r"uploaded your video but|uploaded to YouTube successfully", re.I)
 _ID = re.compile(r"^[A-Za-z0-9_-]+$")
 
 
@@ -53,7 +55,7 @@ def reconcile(queue: Queue, fetch: Fetch, holds: Holds, now: datetime, alert: Ca
     touched: dict[str, list[int]] = {}
     for r in rows:
         state, err = states.get(r["external_id"], ("", ""))
-        if state != "ERROR":
+        if state != "ERROR" or LIVE_ANYWAY.search(err):
             continue
         error = f"Postiz delivery failed: {err or 'no reason given'}"[:500]
         queue.db.execute("UPDATE posts SET status = 'failed', error = ?, updated_at = ? WHERE id = ?", (error, _iso(now), r["id"]))

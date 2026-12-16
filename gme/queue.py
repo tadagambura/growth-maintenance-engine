@@ -2,7 +2,7 @@
 
 States:  draft -> pending_approval | approved | qa_failed
          pending_approval -> approved | rejected
-         approved -> published | failed
+         approved -> published | failed | rejected (withdrawn before it was sent)
          failed -> approved   (retry)
 
 The app's publishing_mode decides the route: 'off' refuses new posts, 'approval' waits for the
@@ -21,7 +21,7 @@ from .config import AppConfig
 TRANSITIONS = {
     "draft": {"pending_approval", "approved", "qa_failed"},
     "pending_approval": {"approved", "rejected"},
-    "approved": {"published", "failed"},
+    "approved": {"published", "failed", "rejected"},
     "failed": {"approved"},
     "qa_failed": set(), "rejected": set(), "published": set(),
 }

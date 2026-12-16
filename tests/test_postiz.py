@@ -78,3 +78,12 @@ def test_the_shipped_config_is_on_with_only_real_channels():
     assert cfg["enabled"] is True and set(cfg["integrations"]) == {"tiktok", "instagram", "youtube", "facebook", "threads", "bluesky", "x", "pinterest"}
     assert {k for k, v in cfg["integrations"].items() if v} >= {"bluesky", "youtube"}
     assert cfg["youtube_visibility"] == "public"
+
+
+def test_an_episode_with_a_thumbnail_sends_it_to_youtube_only(tmp_path):
+    video, fake = tmp_path / "ep002-x.mp4", Fake()
+    video.write_bytes(b"v"); video.with_suffix(".thumb.jpg").write_bytes(b"j")
+    pub = PostizPublisher(CFG, fake)
+    pub.publish(post("youtube", str(video))); pub.publish(post("threads", str(video)))
+    sent = [c[2]["posts"][0]["settings"] for c in fake.calls if c[1] == "/posts"]
+    assert sent[0]["thumbnail"]["id"] == "m1" and "thumbnail" not in sent[1]

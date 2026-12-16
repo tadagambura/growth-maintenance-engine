@@ -1,4 +1,4 @@
-"""Story pipeline: episode loading, narration budget guard, timeline, phrase cues, shorts windows, sound."""
+"""Story pipeline: episode loading, narration budget guard, timeline, phrase cues, parts, sound."""
 import json
 from pathlib import Path
 
@@ -18,13 +18,17 @@ def _ep(tmp_path, scenes, shorts=()):
     return story.load_episode(d)
 
 
-def test_pilot_episode_loads_and_every_short_resolves(tmp_path):
+def test_the_pilot_splits_into_parts_that_tell_the_whole_story_in_order(tmp_path):
     ep = story.load_episode(EP)
     plan = story.timeline(ep, story.narrate(ep, tmp_path / "cache", dry=True))
     assert 360 <= plan["total"] <= 720          # a 6-12 minute episode, even from estimates
-    for sh in ep["shorts"]:
-        t0, t1 = story.short_window(plan, sh)
-        assert 15 <= t1 - t0 <= 180, sh["id"]
+    cut = story.parts(plan)
+    assert cut[0]["start"] == 0 and [p["part"] for p in cut] == list(range(1, cut[0]["of"] + 1)) and 4 <= len(cut) <= 7
+    assert all(a["end"] == b["start"] for a, b in zip(cut, cut[1:]))          # nothing skipped, nothing twice
+    assert all(35 <= p["end"] - p["start"] <= 110 for p in cut)
+    assert " ".join(story.part_text(plan, p) for p in cut) == " ".join(ln.text for ln in story.lines_of(ep))
+    words = [(s["start"] + a, s["start"] + b) for s in plan["scenes"] for _, a, b in s["words"]]
+    assert not any(a < p["end"] < b for p in cut for a, b in words)           # never cut through a word
 
 
 def test_every_scene_has_a_known_music_mood():

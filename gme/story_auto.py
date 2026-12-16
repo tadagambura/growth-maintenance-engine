@@ -1,6 +1,6 @@
 """The autopilot: one call makes the next episode end to end and schedules it. Run by gme-story.timer.
 
-    python -m gme story auto            write -> stage -> narrate -> render -> look -> shorts -> queue
+    python -m gme story auto            write -> stage -> narrate -> render -> look -> parts -> thumbnail -> queue
     python -m gme story report          weekly summary (Telegram + stdout)
 
 Generated episodes live in $GME_HOME/story/episodes/, the series memory in $GME_HOME/story/series.json. A run that
@@ -152,7 +152,13 @@ def run(env, jobs: int = 3, queue: bool = True, now: datetime | None = None, mod
         if "qa" not in story.State(wd / "state.json").data["stages"]:
             story.render_episode(ep_dir, jobs=jobs, check=visual_check(model, ep, ep_dir, notes))
         stage = "shorts"
+        notes += sw.add_parts(model, ep, json.loads((wd / "plan.json").read_text()), ep_dir)
+        ep = story.load_episode(ep_dir)
         story.render_shorts(ep_dir, jobs=jobs)
+        try:
+            story.thumbnail(ep_dir, sw.pick_frame(model, ep))
+        except Exception as e:                           # YouTube then picks a frame itself
+            notes.append(f"no thumbnail: {e}"[:300])
         out: dict = {"episode": ep["id"], "title": ep["title"], "ai_gbp": round(model.spent, 3), "notes": notes}
         if not queue:
             return {**out, "queued": False}
@@ -168,7 +174,7 @@ def run(env, jobs: int = 3, queue: bool = True, now: datetime | None = None, mod
         series.pop("in_progress", None)
         save_series(series)
         tidy(wd)
-        _alert(env, f"Story ready: \"{ep['title']}\" goes to YouTube on {_london(q['release'][0])}, with {len(ep['shorts'])} shorts after it. "
+        _alert(env, f"Story ready: \"{ep['title']}\" goes to YouTube on {_london(q['release'][0])}, then in {len(ep['shorts'])} parts, in order. "
                     f"To stop everything: gme pause.")
         return {**out, **q}
     except Exception as e:
